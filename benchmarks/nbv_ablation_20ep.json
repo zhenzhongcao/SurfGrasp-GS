@@ -1,0 +1,510 @@
+{
+  "summary": {
+    "front_2_only": {
+      "mean_target_gs": 3262.95,
+      "gsr": 50.0,
+      "coll_free": 80.0,
+      "clean_sr": 40.0
+    },
+    "front_2_rand2": {
+      "mean_target_gs": 4909.25,
+      "gsr": 65.0,
+      "coll_free": 75.0,
+      "clean_sr": 50.0
+    },
+    "front_2_nbv2": {
+      "mean_target_gs": 5436.2,
+      "gsr": 55.0,
+      "coll_free": 90.0,
+      "clean_sr": 55.0
+    }
+  },
+  "records": {
+    "front_2_only": [
+      {
+        "ep": 0,
+        "target": "011_banana",
+        "target_gs": 2017,
+        "gsr": false,
+        "coll_free": true,
+        "clean_sr": false
+      },
+      {
+        "ep": 1,
+        "target": "035_power_drill",
+        "target_gs": 5631,
+        "gsr": false,
+        "coll_free": true,
+        "clean_sr": false
+      },
+      {
+        "ep": 2,
+        "target": "040_large_marker",
+        "target_gs": 629,
+        "gsr": true,
+        "coll_free": true,
+        "clean_sr": true
+      },
+      {
+        "ep": 3,
+        "target": "035_power_drill",
+        "target_gs": 6795,
+        "gsr": false,
+        "coll_free": false,
+        "clean_sr": false
+      },
+      {
+        "ep": 4,
+        "target": "021_bleach_cleanser",
+        "target_gs": 5904,
+        "gsr": false,
+        "coll_free": true,
+        "clean_sr": false
+      },
+      {
+        "ep": 5,
+        "target": "026_sponge",
+        "target_gs": 2055,
+        "gsr": false,
+        "coll_free": true,
+        "clean_sr": false
+      },
+      {
+        "ep": 6,
+        "target": "035_power_drill",
+        "target_gs": 5333,
+        "gsr": false,
+        "coll_free": true,
+        "clean_sr": false
+      },
+      {
+        "ep": 7,
+        "target": "008_pudding_box",
+        "target_gs": 1981,
+        "gsr": false,
+        "coll_free": true,
+        "clean_sr": false
+      },
+      {
+        "ep": 8,
+        "target": "009_gelatin_box",
+        "target_gs": 1997,
+        "gsr": true,
+        "coll_free": true,
+        "clean_sr": true
+      },
+      {
+        "ep": 9,
+        "target": "005_tomato_soup_can",
+        "target_gs": 2868,
+        "gsr": true,
+        "coll_free": true,
+        "clean_sr": true
+      },
+      {
+        "ep": 10,
+        "target": "025_mug",
+        "target_gs": 3480,
+        "gsr": false,
+        "coll_free": true,
+        "clean_sr": false
+      },
+      {
+        "ep": 11,
+        "target": "052_extra_large_clamp",
+        "target_gs": 3603,
+        "gsr": false,
+        "coll_free": true,
+        "clean_sr": false
+      },
+      {
+        "ep": 12,
+        "target": "065-a_cups",
+        "target_gs": 1189,
+        "gsr": true,
+        "coll_free": true,
+        "clean_sr": true
+      },
+      {
+        "ep": 13,
+        "target": "005_tomato_soup_can",
+        "target_gs": 2447,
+        "gsr": true,
+        "coll_free": true,
+        "clean_sr": true
+      },
+      {
+        "ep": 14,
+        "target": "008_pudding_box",
+        "target_gs": 1867,
+        "gsr": true,
+        "coll_free": true,
+        "clean_sr": true
+      },
+      {
+        "ep": 15,
+        "target": "035_power_drill",
+        "target_gs": 5101,
+        "gsr": true,
+        "coll_free": false,
+        "clean_sr": false
+      },
+      {
+        "ep": 16,
+        "target": "052_extra_large_clamp",
+        "target_gs": 3387,
+        "gsr": true,
+        "coll_free": false,
+        "clean_sr": false
+      },
+      {
+        "ep": 17,
+        "target": "040_large_marker",
+        "target_gs": 639,
+        "gsr": true,
+        "coll_free": true,
+        "clean_sr": true
+      },
+      {
+        "ep": 18,
+        "target": "061_foam_brick",
+        "target_gs": 2044,
+        "gsr": true,
+        "coll_free": true,
+        "clean_sr": true
+      },
+      {
+        "ep": 19,
+        "target": "021_bleach_cleanser",
+        "target_gs": 6292,
+        "gsr": false,
+        "coll_free": false,
+        "clean_sr": false
+      }
+    ],
+    "front_2_rand2": [
+      {
+        "ep": 0,
+        "target": "011_banana",
+        "target_gs": 2634,
+        "gsr": true,
+        "coll_free": true,
+        "clean_sr": true
+      },
+      {
+        "ep": 1,
+        "target": "035_power_drill",
+        "target_gs": 8219,
+        "gsr": true,
+        "coll_free": true,
+        "clean_sr": true
+      },
+      {
+        "ep": 2,
+        "target": "040_large_marker",
+        "target_gs": 626,
+        "gsr": true,
+        "coll_free": true,
+        "clean_sr": true
+      },
+      {
+        "ep": 3,
+        "target": "035_power_drill",
+        "target_gs": 10320,
+        "gsr": false,
+        "coll_free": false,
+        "clean_sr": false
+      },
+      {
+        "ep": 4,
+        "target": "021_bleach_cleanser",
+        "target_gs": 11152,
+        "gsr": false,
+        "coll_free": true,
+        "clean_sr": false
+      },
+      {
+        "ep": 5,
+        "target": "026_sponge",
+        "target_gs": 2515,
+        "gsr": true,
+        "coll_free": true,
+        "clean_sr": true
+      },
+      {
+        "ep": 6,
+        "target": "035_power_drill",
+        "target_gs": 8264,
+        "gsr": true,
+        "coll_free": true,
+        "clean_sr": true
+      },
+      {
+        "ep": 7,
+        "target": "008_pudding_box",
+        "target_gs": 2144,
+        "gsr": false,
+        "coll_free": false,
+        "clean_sr": false
+      },
+      {
+        "ep": 8,
+        "target": "009_gelatin_box",
+        "target_gs": 2484,
+        "gsr": true,
+        "coll_free": true,
+        "clean_sr": true
+      },
+      {
+        "ep": 9,
+        "target": "005_tomato_soup_can",
+        "target_gs": 4930,
+        "gsr": true,
+        "coll_free": true,
+        "clean_sr": true
+      },
+      {
+        "ep": 10,
+        "target": "025_mug",
+        "target_gs": 3838,
+        "gsr": false,
+        "coll_free": true,
+        "clean_sr": false
+      },
+      {
+        "ep": 11,
+        "target": "052_extra_large_clamp",
+        "target_gs": 5274,
+        "gsr": false,
+        "coll_free": true,
+        "clean_sr": false
+      },
+      {
+        "ep": 12,
+        "target": "065-a_cups",
+        "target_gs": 1742,
+        "gsr": true,
+        "coll_free": false,
+        "clean_sr": false
+      },
+      {
+        "ep": 13,
+        "target": "005_tomato_soup_can",
+        "target_gs": 2828,
+        "gsr": true,
+        "coll_free": true,
+        "clean_sr": true
+      },
+      {
+        "ep": 14,
+        "target": "008_pudding_box",
+        "target_gs": 2868,
+        "gsr": false,
+        "coll_free": true,
+        "clean_sr": false
+      },
+      {
+        "ep": 15,
+        "target": "035_power_drill",
+        "target_gs": 6934,
+        "gsr": true,
+        "coll_free": false,
+        "clean_sr": false
+      },
+      {
+        "ep": 16,
+        "target": "052_extra_large_clamp",
+        "target_gs": 5398,
+        "gsr": false,
+        "coll_free": true,
+        "clean_sr": false
+      },
+      {
+        "ep": 17,
+        "target": "040_large_marker",
+        "target_gs": 787,
+        "gsr": true,
+        "coll_free": false,
+        "clean_sr": false
+      },
+      {
+        "ep": 18,
+        "target": "061_foam_brick",
+        "target_gs": 3818,
+        "gsr": true,
+        "coll_free": true,
+        "clean_sr": true
+      },
+      {
+        "ep": 19,
+        "target": "021_bleach_cleanser",
+        "target_gs": 11410,
+        "gsr": true,
+        "coll_free": true,
+        "clean_sr": true
+      }
+    ],
+    "front_2_nbv2": [
+      {
+        "ep": 0,
+        "target": "011_banana",
+        "target_gs": 3528,
+        "gsr": false,
+        "coll_free": true,
+        "clean_sr": false
+      },
+      {
+        "ep": 1,
+        "target": "035_power_drill",
+        "target_gs": 8341,
+        "gsr": false,
+        "coll_free": true,
+        "clean_sr": false
+      },
+      {
+        "ep": 2,
+        "target": "040_large_marker",
+        "target_gs": 712,
+        "gsr": true,
+        "coll_free": true,
+        "clean_sr": true
+      },
+      {
+        "ep": 3,
+        "target": "035_power_drill",
+        "target_gs": 12184,
+        "gsr": false,
+        "coll_free": false,
+        "clean_sr": false
+      },
+      {
+        "ep": 4,
+        "target": "021_bleach_cleanser",
+        "target_gs": 12577,
+        "gsr": true,
+        "coll_free": true,
+        "clean_sr": true
+      },
+      {
+        "ep": 5,
+        "target": "026_sponge",
+        "target_gs": 2692,
+        "gsr": false,
+        "coll_free": true,
+        "clean_sr": false
+      },
+      {
+        "ep": 6,
+        "target": "035_power_drill",
+        "target_gs": 9027,
+        "gsr": true,
+        "coll_free": true,
+        "clean_sr": true
+      },
+      {
+        "ep": 7,
+        "target": "008_pudding_box",
+        "target_gs": 2920,
+        "gsr": true,
+        "coll_free": true,
+        "clean_sr": true
+      },
+      {
+        "ep": 8,
+        "target": "009_gelatin_box",
+        "target_gs": 2841,
+        "gsr": false,
+        "coll_free": true,
+        "clean_sr": false
+      },
+      {
+        "ep": 9,
+        "target": "005_tomato_soup_can",
+        "target_gs": 5374,
+        "gsr": false,
+        "coll_free": true,
+        "clean_sr": false
+      },
+      {
+        "ep": 10,
+        "target": "025_mug",
+        "target_gs": 4869,
+        "gsr": false,
+        "coll_free": true,
+        "clean_sr": false
+      },
+      {
+        "ep": 11,
+        "target": "052_extra_large_clamp",
+        "target_gs": 6333,
+        "gsr": true,
+        "coll_free": true,
+        "clean_sr": true
+      },
+      {
+        "ep": 12,
+        "target": "065-a_cups",
+        "target_gs": 2487,
+        "gsr": true,
+        "coll_free": true,
+        "clean_sr": true
+      },
+      {
+        "ep": 13,
+        "target": "005_tomato_soup_can",
+        "target_gs": 4061,
+        "gsr": true,
+        "coll_free": true,
+        "clean_sr": true
+      },
+      {
+        "ep": 14,
+        "target": "008_pudding_box",
+        "target_gs": 2722,
+        "gsr": true,
+        "coll_free": true,
+        "clean_sr": true
+      },
+      {
+        "ep": 15,
+        "target": "035_power_drill",
+        "target_gs": 6919,
+        "gsr": false,
+        "coll_free": false,
+        "clean_sr": false
+      },
+      {
+        "ep": 16,
+        "target": "052_extra_large_clamp",
+        "target_gs": 5743,
+        "gsr": false,
+        "coll_free": true,
+        "clean_sr": false
+      },
+      {
+        "ep": 17,
+        "target": "040_large_marker",
+        "target_gs": 634,
+        "gsr": true,
+        "coll_free": true,
+        "clean_sr": true
+      },
+      {
+        "ep": 18,
+        "target": "061_foam_brick",
+        "target_gs": 3481,
+        "gsr": true,
+        "coll_free": true,
+        "clean_sr": true
+      },
+      {
+        "ep": 19,
+        "target": "021_bleach_cleanser",
+        "target_gs": 11279,
+        "gsr": true,
+        "coll_free": true,
+        "clean_sr": true
+      }
+    ]
+  }
+}

@@ -1,0 +1,21 @@
+# Python & bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+
+# Scratch / intermediate debug outputs (canonical results live in benchmarks/ and assets/)
+outputs/
+*.log
+*.tmp
+.DS_Store
+
+# Model weights & datasets
+data/
+checkpoints/
+*.pth
+*.pt
+*.safetensors
+*.ply
+*.npz

@@ -1,0 +1,753 @@
+{
+  "summary": {
+    "geom_only": {
+      "part_acc": 25.0,
+      "gsr": 54.166666666666664,
+      "task_sr": 16.666666666666668,
+      "coll_free": 83.33333333333333,
+      "ms": 45.49216230710348
+    },
+    "pc_critic": {
+      "part_acc": 45.833333333333336,
+      "gsr": 50.0,
+      "task_sr": 25.0,
+      "coll_free": 83.33333333333333,
+      "ms": 886.8638674418131
+    },
+    "ours_3dgs_cf": {
+      "part_acc": 70.83333333333333,
+      "gsr": 45.833333333333336,
+      "task_sr": 29.166666666666668,
+      "coll_free": 79.16666666666667,
+      "ms": 896.0791726907095
+    }
+  },
+  "records": {
+    "geom_only": [
+      {
+        "ep": 0,
+        "target": "024_bowl",
+        "part": "rim",
+        "part_acc": false,
+        "gsr": true,
+        "coll_free": true,
+        "task_sr": false,
+        "ms": 392.0021057128906
+      },
+      {
+        "ep": 1,
+        "target": "025_mug",
+        "part": "handle/rim",
+        "part_acc": false,
+        "gsr": true,
+        "coll_free": true,
+        "task_sr": false,
+        "ms": 30.747175216674805
+      },
+      {
+        "ep": 2,
+        "target": "048_hammer",
+        "part": "wooden handle",
+        "part_acc": false,
+        "gsr": false,
+        "coll_free": true,
+        "task_sr": false,
+        "ms": 34.24859046936035
+      },
+      {
+        "ep": 3,
+        "target": "025_mug",
+        "part": "handle/rim",
+        "part_acc": false,
+        "gsr": false,
+        "coll_free": true,
+        "task_sr": false,
+        "ms": 30.113935470581055
+      },
+      {
+        "ep": 4,
+        "target": "037_scissors",
+        "part": "handle",
+        "part_acc": false,
+        "gsr": false,
+        "coll_free": true,
+        "task_sr": false,
+        "ms": 27.138710021972656
+      },
+      {
+        "ep": 5,
+        "target": "048_hammer",
+        "part": "wooden handle",
+        "part_acc": false,
+        "gsr": false,
+        "coll_free": true,
+        "task_sr": false,
+        "ms": 27.70233154296875
+      },
+      {
+        "ep": 6,
+        "target": "025_mug",
+        "part": "handle/rim",
+        "part_acc": false,
+        "gsr": true,
+        "coll_free": true,
+        "task_sr": false,
+        "ms": 31.990528106689453
+      },
+      {
+        "ep": 7,
+        "target": "024_bowl",
+        "part": "rim",
+        "part_acc": true,
+        "gsr": true,
+        "coll_free": true,
+        "task_sr": true,
+        "ms": 26.10945701599121
+      },
+      {
+        "ep": 8,
+        "target": "025_mug",
+        "part": "handle/rim",
+        "part_acc": false,
+        "gsr": true,
+        "coll_free": true,
+        "task_sr": false,
+        "ms": 31.10361099243164
+      },
+      {
+        "ep": 9,
+        "target": "035_power_drill",
+        "part": "grip handle",
+        "part_acc": true,
+        "gsr": false,
+        "coll_free": false,
+        "task_sr": false,
+        "ms": 33.54597091674805
+      },
+      {
+        "ep": 10,
+        "target": "048_hammer",
+        "part": "wooden handle",
+        "part_acc": false,
+        "gsr": true,
+        "coll_free": true,
+        "task_sr": false,
+        "ms": 30.79962730407715
+      },
+      {
+        "ep": 11,
+        "target": "025_mug",
+        "part": "handle/rim",
+        "part_acc": false,
+        "gsr": true,
+        "coll_free": true,
+        "task_sr": false,
+        "ms": 31.69560432434082
+      },
+      {
+        "ep": 12,
+        "target": "025_mug",
+        "part": "handle/rim",
+        "part_acc": false,
+        "gsr": true,
+        "coll_free": true,
+        "task_sr": false,
+        "ms": 30.642032623291016
+      },
+      {
+        "ep": 13,
+        "target": "025_mug",
+        "part": "handle/rim",
+        "part_acc": true,
+        "gsr": true,
+        "coll_free": true,
+        "task_sr": true,
+        "ms": 30.472278594970703
+      },
+      {
+        "ep": 14,
+        "target": "025_mug",
+        "part": "handle/rim",
+        "part_acc": true,
+        "gsr": false,
+        "coll_free": true,
+        "task_sr": false,
+        "ms": 31.30030632019043
+      },
+      {
+        "ep": 15,
+        "target": "035_power_drill",
+        "part": "grip handle",
+        "part_acc": false,
+        "gsr": false,
+        "coll_free": true,
+        "task_sr": false,
+        "ms": 26.889324188232422
+      },
+      {
+        "ep": 16,
+        "target": "025_mug",
+        "part": "handle/rim",
+        "part_acc": false,
+        "gsr": false,
+        "coll_free": true,
+        "task_sr": false,
+        "ms": 32.354116439819336
+      },
+      {
+        "ep": 17,
+        "target": "048_hammer",
+        "part": "wooden handle",
+        "part_acc": false,
+        "gsr": false,
+        "coll_free": true,
+        "task_sr": false,
+        "ms": 29.577255249023438
+      },
+      {
+        "ep": 18,
+        "target": "048_hammer",
+        "part": "wooden handle",
+        "part_acc": false,
+        "gsr": true,
+        "coll_free": true,
+        "task_sr": false,
+        "ms": 30.358314514160156
+      },
+      {
+        "ep": 19,
+        "target": "025_mug",
+        "part": "handle/rim",
+        "part_acc": false,
+        "gsr": false,
+        "coll_free": true,
+        "task_sr": false,
+        "ms": 33.58602523803711
+      },
+      {
+        "ep": 20,
+        "target": "035_power_drill",
+        "part": "grip handle",
+        "part_acc": true,
+        "gsr": true,
+        "coll_free": false,
+        "task_sr": true,
+        "ms": 28.523683547973633
+      },
+      {
+        "ep": 21,
+        "target": "048_hammer",
+        "part": "wooden handle",
+        "part_acc": false,
+        "gsr": true,
+        "coll_free": false,
+        "task_sr": false,
+        "ms": 29.766321182250977
+      },
+      {
+        "ep": 22,
+        "target": "048_hammer",
+        "part": "wooden handle",
+        "part_acc": false,
+        "gsr": false,
+        "coll_free": false,
+        "task_sr": false,
+        "ms": 30.817270278930664
+      },
+      {
+        "ep": 23,
+        "target": "025_mug",
+        "part": "handle/rim",
+        "part_acc": true,
+        "gsr": true,
+        "coll_free": true,
+        "task_sr": true,
+        "ms": 30.327320098876953
+      }
+    ],
+    "pc_critic": [
+      {
+        "ep": 0,
+        "target": "024_bowl",
+        "part": "rim",
+        "part_acc": true,
+        "gsr": true,
+        "coll_free": true,
+        "task_sr": true,
+        "ms": 1114.4931316375732
+      },
+      {
+        "ep": 1,
+        "target": "025_mug",
+        "part": "handle/rim",
+        "part_acc": false,
+        "gsr": false,
+        "coll_free": true,
+        "task_sr": false,
+        "ms": 764.2443180084229
+      },
+      {
+        "ep": 2,
+        "target": "048_hammer",
+        "part": "wooden handle",
+        "part_acc": true,
+        "gsr": true,
+        "coll_free": true,
+        "task_sr": true,
+        "ms": 786.6532802581787
+      },
+      {
+        "ep": 3,
+        "target": "025_mug",
+        "part": "handle/rim",
+        "part_acc": false,
+        "gsr": true,
+        "coll_free": true,
+        "task_sr": false,
+        "ms": 897.0775604248047
+      },
+      {
+        "ep": 4,
+        "target": "037_scissors",
+        "part": "handle",
+        "part_acc": false,
+        "gsr": false,
+        "coll_free": true,
+        "task_sr": false,
+        "ms": 909.5406532287598
+      },
+      {
+        "ep": 5,
+        "target": "048_hammer",
+        "part": "wooden handle",
+        "part_acc": false,
+        "gsr": true,
+        "coll_free": true,
+        "task_sr": false,
+        "ms": 942.0719146728516
+      },
+      {
+        "ep": 6,
+        "target": "025_mug",
+        "part": "handle/rim",
+        "part_acc": false,
+        "gsr": false,
+        "coll_free": true,
+        "task_sr": false,
+        "ms": 947.7648735046387
+      },
+      {
+        "ep": 7,
+        "target": "024_bowl",
+        "part": "rim",
+        "part_acc": true,
+        "gsr": true,
+        "coll_free": true,
+        "task_sr": true,
+        "ms": 977.4265289306641
+      },
+      {
+        "ep": 8,
+        "target": "025_mug",
+        "part": "handle/rim",
+        "part_acc": true,
+        "gsr": false,
+        "coll_free": true,
+        "task_sr": false,
+        "ms": 755.957841873169
+      },
+      {
+        "ep": 9,
+        "target": "035_power_drill",
+        "part": "grip handle",
+        "part_acc": true,
+        "gsr": false,
+        "coll_free": false,
+        "task_sr": false,
+        "ms": 758.0523490905762
+      },
+      {
+        "ep": 10,
+        "target": "048_hammer",
+        "part": "wooden handle",
+        "part_acc": false,
+        "gsr": true,
+        "coll_free": true,
+        "task_sr": false,
+        "ms": 914.9775505065918
+      },
+      {
+        "ep": 11,
+        "target": "025_mug",
+        "part": "handle/rim",
+        "part_acc": true,
+        "gsr": true,
+        "coll_free": true,
+        "task_sr": true,
+        "ms": 898.716926574707
+      },
+      {
+        "ep": 12,
+        "target": "025_mug",
+        "part": "handle/rim",
+        "part_acc": false,
+        "gsr": true,
+        "coll_free": true,
+        "task_sr": false,
+        "ms": 913.30885887146
+      },
+      {
+        "ep": 13,
+        "target": "025_mug",
+        "part": "handle/rim",
+        "part_acc": true,
+        "gsr": true,
+        "coll_free": true,
+        "task_sr": true,
+        "ms": 965.7881259918213
+      },
+      {
+        "ep": 14,
+        "target": "025_mug",
+        "part": "handle/rim",
+        "part_acc": true,
+        "gsr": false,
+        "coll_free": true,
+        "task_sr": false,
+        "ms": 766.8983936309814
+      },
+      {
+        "ep": 15,
+        "target": "035_power_drill",
+        "part": "grip handle",
+        "part_acc": false,
+        "gsr": false,
+        "coll_free": true,
+        "task_sr": false,
+        "ms": 955.3637504577637
+      },
+      {
+        "ep": 16,
+        "target": "025_mug",
+        "part": "handle/rim",
+        "part_acc": true,
+        "gsr": false,
+        "coll_free": true,
+        "task_sr": false,
+        "ms": 839.8623466491699
+      },
+      {
+        "ep": 17,
+        "target": "048_hammer",
+        "part": "wooden handle",
+        "part_acc": true,
+        "gsr": true,
+        "coll_free": true,
+        "task_sr": true,
+        "ms": 910.2029800415039
+      },
+      {
+        "ep": 18,
+        "target": "048_hammer",
+        "part": "wooden handle",
+        "part_acc": false,
+        "gsr": true,
+        "coll_free": true,
+        "task_sr": false,
+        "ms": 932.3098659515381
+      },
+      {
+        "ep": 19,
+        "target": "025_mug",
+        "part": "handle/rim",
+        "part_acc": false,
+        "gsr": false,
+        "coll_free": true,
+        "task_sr": false,
+        "ms": 776.618480682373
+      },
+      {
+        "ep": 20,
+        "target": "035_power_drill",
+        "part": "grip handle",
+        "part_acc": false,
+        "gsr": false,
+        "coll_free": false,
+        "task_sr": false,
+        "ms": 761.9760036468506
+      },
+      {
+        "ep": 21,
+        "target": "048_hammer",
+        "part": "wooden handle",
+        "part_acc": false,
+        "gsr": true,
+        "coll_free": false,
+        "task_sr": false,
+        "ms": 999.2659091949463
+      },
+      {
+        "ep": 22,
+        "target": "048_hammer",
+        "part": "wooden handle",
+        "part_acc": false,
+        "gsr": false,
+        "coll_free": false,
+        "task_sr": false,
+        "ms": 992.6533699035645
+      },
+      {
+        "ep": 23,
+        "target": "025_mug",
+        "part": "handle/rim",
+        "part_acc": true,
+        "gsr": false,
+        "coll_free": true,
+        "task_sr": false,
+        "ms": 803.5078048706055
+      }
+    ],
+    "ours_3dgs_cf": [
+      {
+        "ep": 0,
+        "target": "024_bowl",
+        "part": "rim",
+        "part_acc": true,
+        "gsr": true,
+        "coll_free": true,
+        "task_sr": true,
+        "ms": 1783.1668853759766
+      },
+      {
+        "ep": 1,
+        "target": "025_mug",
+        "part": "handle/rim",
+        "part_acc": true,
+        "gsr": false,
+        "coll_free": true,
+        "task_sr": false,
+        "ms": 709.855318069458
+      },
+      {
+        "ep": 2,
+        "target": "048_hammer",
+        "part": "wooden handle",
+        "part_acc": false,
+        "gsr": true,
+        "coll_free": true,
+        "task_sr": false,
+        "ms": 805.4478168487549
+      },
+      {
+        "ep": 3,
+        "target": "025_mug",
+        "part": "handle/rim",
+        "part_acc": true,
+        "gsr": false,
+        "coll_free": true,
+        "task_sr": false,
+        "ms": 850.74782371521
+      },
+      {
+        "ep": 4,
+        "target": "037_scissors",
+        "part": "handle",
+        "part_acc": true,
+        "gsr": false,
+        "coll_free": true,
+        "task_sr": false,
+        "ms": 962.4221324920654
+      },
+      {
+        "ep": 5,
+        "target": "048_hammer",
+        "part": "wooden handle",
+        "part_acc": false,
+        "gsr": true,
+        "coll_free": true,
+        "task_sr": false,
+        "ms": 738.5296821594238
+      },
+      {
+        "ep": 6,
+        "target": "025_mug",
+        "part": "handle/rim",
+        "part_acc": true,
+        "gsr": false,
+        "coll_free": true,
+        "task_sr": false,
+        "ms": 723.7532138824463
+      },
+      {
+        "ep": 7,
+        "target": "024_bowl",
+        "part": "rim",
+        "part_acc": true,
+        "gsr": true,
+        "coll_free": true,
+        "task_sr": true,
+        "ms": 702.6772499084473
+      },
+      {
+        "ep": 8,
+        "target": "025_mug",
+        "part": "handle/rim",
+        "part_acc": true,
+        "gsr": false,
+        "coll_free": true,
+        "task_sr": false,
+        "ms": 1008.0986022949219
+      },
+      {
+        "ep": 9,
+        "target": "035_power_drill",
+        "part": "grip handle",
+        "part_acc": true,
+        "gsr": false,
+        "coll_free": false,
+        "task_sr": false,
+        "ms": 795.8054542541504
+      },
+      {
+        "ep": 10,
+        "target": "048_hammer",
+        "part": "wooden handle",
+        "part_acc": false,
+        "gsr": true,
+        "coll_free": true,
+        "task_sr": false,
+        "ms": 917.2148704528809
+      },
+      {
+        "ep": 11,
+        "target": "025_mug",
+        "part": "handle/rim",
+        "part_acc": false,
+        "gsr": false,
+        "coll_free": false,
+        "task_sr": false,
+        "ms": 824.8012065887451
+      },
+      {
+        "ep": 12,
+        "target": "025_mug",
+        "part": "handle/rim",
+        "part_acc": true,
+        "gsr": true,
+        "coll_free": true,
+        "task_sr": true,
+        "ms": 954.1811943054199
+      },
+      {
+        "ep": 13,
+        "target": "025_mug",
+        "part": "handle/rim",
+        "part_acc": true,
+        "gsr": true,
+        "coll_free": true,
+        "task_sr": true,
+        "ms": 822.4983215332031
+      },
+      {
+        "ep": 14,
+        "target": "025_mug",
+        "part": "handle/rim",
+        "part_acc": true,
+        "gsr": false,
+        "coll_free": true,
+        "task_sr": false,
+        "ms": 743.7405586242676
+      },
+      {
+        "ep": 15,
+        "target": "035_power_drill",
+        "part": "grip handle",
+        "part_acc": false,
+        "gsr": false,
+        "coll_free": true,
+        "task_sr": false,
+        "ms": 870.0313568115234
+      },
+      {
+        "ep": 16,
+        "target": "025_mug",
+        "part": "handle/rim",
+        "part_acc": true,
+        "gsr": false,
+        "coll_free": true,
+        "task_sr": false,
+        "ms": 846.2917804718018
+      },
+      {
+        "ep": 17,
+        "target": "048_hammer",
+        "part": "wooden handle",
+        "part_acc": true,
+        "gsr": false,
+        "coll_free": true,
+        "task_sr": false,
+        "ms": 899.6522426605225
+      },
+      {
+        "ep": 18,
+        "target": "048_hammer",
+        "part": "wooden handle",
+        "part_acc": false,
+        "gsr": true,
+        "coll_free": true,
+        "task_sr": false,
+        "ms": 973.858118057251
+      },
+      {
+        "ep": 19,
+        "target": "025_mug",
+        "part": "handle/rim",
+        "part_acc": true,
+        "gsr": false,
+        "coll_free": true,
+        "task_sr": false,
+        "ms": 973.6471176147461
+      },
+      {
+        "ep": 20,
+        "target": "035_power_drill",
+        "part": "grip handle",
+        "part_acc": true,
+        "gsr": true,
+        "coll_free": false,
+        "task_sr": true,
+        "ms": 809.5676898956299
+      },
+      {
+        "ep": 21,
+        "target": "048_hammer",
+        "part": "wooden handle",
+        "part_acc": true,
+        "gsr": true,
+        "coll_free": false,
+        "task_sr": true,
+        "ms": 1004.4875144958496
+      },
+      {
+        "ep": 22,
+        "target": "048_hammer",
+        "part": "wooden handle",
+        "part_acc": false,
+        "gsr": false,
+        "coll_free": false,
+        "task_sr": false,
+        "ms": 793.3404445648193
+      },
+      {
+        "ep": 23,
+        "target": "025_mug",
+        "part": "handle/rim",
+        "part_acc": true,
+        "gsr": true,
+        "coll_free": true,
+        "task_sr": true,
+        "ms": 992.0835494995117
+      }
+    ]
+  }
+}
