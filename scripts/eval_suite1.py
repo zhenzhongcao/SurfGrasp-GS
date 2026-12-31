@@ -36,6 +36,8 @@ from baselines import (
     synthesize_mv_pc_baseline,
     synthesize_contact_graspnet_sv,
     synthesize_contact_graspnet_gs,
+    synthesize_graspgen_sv,
+    synthesize_graspgen_gs,
 )
 from grasp import GaussianGraspGenerator
 
@@ -47,6 +49,7 @@ def run_benchmark(
     methods=None,
     save_visual_ep: int = 0,
     out_json: str = "",
+    merge_into: str = "",
 ):
     if methods is None:
         methods = [
@@ -55,6 +58,8 @@ def run_benchmark(
             "graspsplats_gpd",
             "contact_graspnet_sv",
             "contact_graspnet_gs",
+            "graspgen_sv",
+            "graspgen_gs",
             "mv_pc_o3d_normals",
             "ours_no_sdf",
             "ours_no_normals",
@@ -112,6 +117,10 @@ def run_benchmark(
                     cands, plan_ms = synthesize_contact_graspnet_sv(scan, target_aid, top_k=8)
                 elif m == "contact_graspnet_gs":
                     cands, plan_ms = synthesize_contact_graspnet_gs(gs_map, scan, target_aid, top_k=8)
+                elif m == "graspgen_sv":
+                    cands, plan_ms = synthesize_graspgen_sv(scan, target_aid, top_k=8)
+                elif m == "graspgen_gs":
+                    cands, plan_ms = synthesize_graspgen_gs(gs_map, scan, target_aid, top_k=8)
                 elif m == "ours_no_sdf":
                     cands, plan_ms = gen_no_sdf.synthesize(gs_map, target_aid, top_k=8)
                 elif m == "ours_no_normals":
@@ -216,20 +225,25 @@ def run_benchmark(
 
     out_path = out_json or os.path.join(REPO_ROOT, "outputs", f"suite1_{num_episodes}ep.json")
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    payload = {
+        "suite": suite,
+        "num_episodes": num_episodes,
+        "num_objects": num_objects,
+        "mean_psnr_db": float(np.mean(map_psnrs)),
+        "mean_map_time_s": float(np.mean(map_times)),
+        "summary": summary,
+        "records": records,
+    }
+    if merge_into and os.path.exists(merge_into):
+        with open(merge_into, "r", encoding="utf-8") as f:
+            base = json.load(f)
+        base.setdefault("summary", {}).update(summary)
+        base.setdefault("records", {}).update(records)
+        with open(merge_into, "w", encoding="utf-8") as f:
+            json.dump(base, f, indent=2)
+        print(f"[Merged] {list(summary.keys())} -> {merge_into}")
     with open(out_path, "w", encoding="utf-8") as f:
-        json.dump(
-            {
-                "suite": suite,
-                "num_episodes": num_episodes,
-                "num_objects": num_objects,
-                "mean_psnr_db": float(np.mean(map_psnrs)),
-                "mean_map_time_s": float(np.mean(map_times)),
-                "summary": summary,
-                "records": records,
-            },
-            f,
-            indent=2,
-        )
+        json.dump(payload, f, indent=2)
     print(f"[Saved] {out_path}")
 
 
@@ -240,11 +254,15 @@ if __name__ == "__main__":
     p.add_argument("--suite", default="clutter")
     p.add_argument("--vis_ep", type=int, default=0)
     p.add_argument("--out", default="")
+    p.add_argument("--methods", nargs="+", default=None)
+    p.add_argument("--merge_into", default="")
     args = p.parse_args()
     run_benchmark(
         num_episodes=args.episodes,
         num_objects=args.num_objects,
         suite=args.suite,
+        methods=args.methods,
         save_visual_ep=args.vis_ep,
         out_json=args.out,
+        merge_into=args.merge_into,
     )

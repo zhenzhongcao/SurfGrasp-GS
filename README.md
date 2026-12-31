@@ -2,29 +2,30 @@
 
 <p align="center">
   <a href="https://zhenzhongcao.github.io/SurfGrasp-GS/"><strong>Project Page</strong></a> ·
-  <a href="assets/figures/fig1_benchmark_summary.png"><strong>Benchmarks</strong></a> ·
+  <a href="docs/assets/SurfGrasp-GS_Paper.pdf"><strong>Paper (IEEE PDF)</strong></a> ·
+  <a href="https://drive.google.com/drive/folders/1avQxgWMTOCKY1cPxXlfRBC8KD-_-3SBF?usp=drive_link"><strong>Data &amp; Checkpoints (Google Drive)</strong></a> ·
   <a href="#qualitative-results--physics-comparison-videos"><strong>Videos</strong></a> ·
   <a href="#citation--related-work"><strong>BibTeX</strong></a>
 </p>
 
 <p align="center">
-  <strong>Zero point-cloud conversion · Analytic surface normals (<em>v<sub>min</sub></em>) + Normal-Consistency <em>L<sub>nrm</sub></em> · Anisotropic Gaussian Ellipsoid SDF · 3DGS Counterfactual VLM Critic · Uncertainty-Guided Active NBV</strong>
+  <strong>Training-free · Zero point-cloud conversion · Analytic surface normals (<em>v<sub>min</sub></em>) + Normal-Consistency <em>L<sub>nrm</sub></em> · Anisotropic Gaussian Ellipsoid SDF · 3DGS Counterfactual VLM Critic · Uncertainty-Guided Active NBV</strong>
 </p>
 
 <p align="center">
-  <img src="assets/figures/fig0_architecture.png" alt="SurfGrasp-GS System Architecture" width="96%"/>
+  <img src="assets/figures/fig0_architecture.png" alt="SurfGrasp-GS Visual Pipeline Architecture" width="98%"/>
 </p>
 
 ---
 
 ## Overview
 
-**SurfGrasp-GS** bridges photorealistic surface-aligned 3D Gaussian Splatting (**SurfInst-GS**) directly with closed-loop 6-DoF robotic manipulation—**without degrading 3D Gaussians back into noisy point clouds or voxel grids**. Operating natively on surface-aligned 3D Gaussians $\{(\mu_i, R_i, s_i, \alpha_i)\}$ trained with canonical surfel flatness $\mathcal{L}_{\text{flat}}$ and normal-consistency regularization $\mathcal{L}_{\text{nrm}}$ (`median min-scale ≈ 0.74–0.81 mm`, `~2.9–4.1 s/scene`), SurfGrasp-GS unifies four modules validated across **542 closed-loop ManiSkill3 Franka Panda physics rollouts** and **378 real-world Intel RealSense D435 evaluations on GraspNet-1Billion** (**920 evaluations total**):
+**SurfGrasp-GS** bridges photorealistic surface-aligned 3D Gaussian Splatting (**SurfInst-GS**) directly with closed-loop 6-DoF robotic manipulation—**without degrading 3D Gaussians back into noisy point clouds or voxel grids, and without requiring grasp-dataset training**. Operating natively on surface-aligned 3D Gaussians $\{(\mu_i, R_i, s_i, \alpha_i)\}$ trained with canonical surfel flatness $\mathcal{L}_{\text{flat}}$ and normal-consistency regularization $\mathcal{L}_{\text{nrm}}$ (`median min-scale ≈ 0.74–0.81 mm`, `~2.9–4.1 s/scene`), SurfGrasp-GS unifies four modules validated across **602 closed-loop ManiSkill3 Franka Panda physics rollouts** and **486 exact-CAD real-world Intel RealSense D435 evaluations on GraspNet-1Billion** (**1,088 evaluations total**):
 
 1. **Surface-Aligned Gaussian-Native 6-DoF Grasp Synthesis (`grasp/gaussian_native_grasp.py`)**
-   - Extracts outward analytic surface normals directly from each surfel's canonical minimum-scale axis $v_{\min}$ weighted by opacity $\times$ flatness $(1 - s_{\min}/s_{\text{mid}})$, eliminating real-sensor photometric normal drift (`47.5° → 35.0°`).
-   - Performs GPU-vectorized outermost pad-contact antipodal force-closure scoring (`~30–31 ms/scene`, **2.3×–6.7× faster** than 24-view Open3D point-cloud planning, **9.6× faster** than Contact-GraspNet, and **15.3× faster** than C++ GPD).
-   - Evaluates an **Analytical Anisotropic Gaussian Ellipsoid-Gripper Collision SDF** across open fingers, palm housing, and descent sweep corridors (supporting both fixed 8.0 cm full-open and adaptive cross-section jaw widths).
+   - Extracts outward analytic surface normals directly from each surfel's canonical minimum-scale axis $v_{\min}$ weighted by opacity $\times$ flatness $(1 - s_{\min}/s_{\text{mid}})$, curbing real-sensor photometric normal drift (`47.5° → 35.0°`).
+   - Performs GPU-vectorized outermost pad-contact antipodal force-closure scoring (`~26.8–31.0 ms/scene`, **2.3×–6.8× faster** than 24-view Open3D point-cloud planning, **2.3×–2.7× faster** than NVIDIA GraspGen [ICRA'26], **9.6× faster** than Contact-GraspNet, and **15.3× faster** than C++ GPD).
+   - Evaluates an **Analytical Anisotropic Gaussian Ellipsoid-Gripper Collision SDF** across open fingers, palm housing, and descent sweep corridors with clutter-adaptive jaw clearance.
 
 2. **3DGS Counterfactual Multi-View Rendering & Zero-Shot VLM Critic (`critic/counterfactual_renderer.py`, `critic/vlm_grasp_critic.py`)**
    - Implants exact-scale virtual Franka Panda gripper Gaussians (or transformed target `ObjectSplatState` placements) directly into the live 3DGS scene and renders unobstructed close-up multi-view grids in CUDA (`~2.5 ms/view`).
@@ -41,56 +42,65 @@
 ## Qualitative Results & Physics Comparison Videos
 
 <p align="center">
-  <img src="assets/figures/fig1_benchmark_summary.png" alt="SurfGrasp-GS 542-Rollout Benchmark Summary" width="96%"/>
+  <img src="assets/figures/fig1_benchmark_summary.png" alt="SurfGrasp-GS 602-Rollout Benchmark Summary" width="98%"/>
 </p>
 
-### 1. Photorealistic 3DGS Counterfactual Rendering vs. Sparse Point-Cloud Projection
+### 1. 3-Column Visual Verification Ablation (`2D RGB PIVOT/MOKA` | `Point-Cloud Projection` | `Ours 3DGS Counterfactual`)
 <p align="center">
-  <img src="assets/figures/fig2_cf_3dgs_vs_pc.jpg" alt="3DGS vs Point-Cloud Counterfactual Rendering" width="96%"/>
+  <img src="assets/figures/fig2_cf_3dgs_vs_pc.jpg" alt="3-Column Visual Verification Ablation" width="98%"/>
 </p>
 
-### 2. Suite-1: Cluttered 6-DoF Grasping (`GraspSplats-GPD` vs. `Ours SurfGrasp-GS`)
+### 2. Suite-1: 3-Way Cluttered 6-DoF Grasping (`GraspSplats-GPD` vs. `NVIDIA GraspGen ICRA'26` vs. `Ours SurfGrasp-GS`)
 <p align="center">
-  <img src="assets/figures/fig3_suite1_clutter_strip.jpg" alt="Suite-1 Cluttered Grasping Comparison" width="96%"/>
+  <img src="assets/figures/fig3_suite1_clutter_strip.jpg" alt="Suite-1 3-Way Cluttered Grasping Comparison" width="98%"/>
 </p>
 
-- **Side-by-Side PhysX Video (`1280×720`, H.264)**: [assets/videos/surfgrasp_suite1_clutter_compare.mp4](assets/videos/surfgrasp_suite1_clutter_compare.mp4)
+- **Side-by-Side PhysX Comparison Video (3 episodes, `1280×720` H.264)**: [assets/videos/surfgrasp_suite1_clutter_compare.mp4](assets/videos/surfgrasp_suite1_clutter_compare.mp4)
 
 ### 3. Suite-2: Zero-Shot Task-Oriented Functional Part Grasping
 <p align="center">
-  <img src="assets/figures/fig4_suite2_part_grasp.jpg" alt="Suite-2 Functional Part Grasping" width="96%"/>
+  <img src="assets/figures/fig4_suite2_part_grasp.jpg" alt="Suite-2 Functional Part Grasping" width="98%"/>
 </p>
 
-- **Counterfactual Reasoning + Live PhysX Video (`1280×720`, H.264)**: [assets/videos/surfgrasp_suite2_part_cf.mp4](assets/videos/surfgrasp_suite2_part_cf.mp4)
+- **Counterfactual Reasoning + Live PhysX Video (`1280×720` H.264)**: [assets/videos/surfgrasp_suite2_part_cf.mp4](assets/videos/surfgrasp_suite2_part_cf.mp4)
 
-### 4. Suite-3: Physical Pick-and-Place + 2.0 s Gravity Settle (`Naive Drop` vs. `Ours`)
+### 4. Suite-3: Physical Pick-and-Place + 2.0 s Gravity Settle (`Naive Drop` vs. `Ours + 3DGS CF Placement`)
 <p align="center">
-  <img src="assets/figures/fig5_suite3_pick_place.jpg" alt="Suite-3 Physical Pick-and-Place Comparison" width="96%"/>
+  <img src="assets/figures/fig5_suite3_pick_place.jpg" alt="Suite-3 Physical Pick-and-Place Comparison" width="98%"/>
 </p>
 
-- **Side-by-Side PhysX Gravity-Settle Video (`1280×720`, H.264)**: [assets/videos/surfgrasp_suite3_pick_place.mp4](assets/videos/surfgrasp_suite3_pick_place.mp4)
+- **Side-by-Side PhysX Gravity-Settle Video (`1280×720` H.264)**: [assets/videos/surfgrasp_suite3_pick_place.mp4](assets/videos/surfgrasp_suite3_pick_place.mp4)
 
-### 5. Real-World GraspNet-1Billion (Intel RealSense D435 — `test_seen` / `test_similar` / `test_novel`)
+### 5. Active NBV Backside Occlusion Recovery (`2-View Stereo` → `+2 Random` → `+2 Ours Active NBV`)
 <p align="center">
-  <img src="assets/figures/fig6_graspnet1b_real.jpg" alt="Real-World GraspNet-1Billion Qualitative Results" width="96%"/>
+  <img src="assets/figures/fig7_nbv_ablation.jpg" alt="Active NBV Backside Occlusion Recovery" width="98%"/>
+</p>
+
+- **Active NBV Backside Completion + Live PhysX Video (`1280×720` H.264)**: [assets/videos/surfgrasp_nbv_occlusion.mp4](assets/videos/surfgrasp_nbv_occlusion.mp4)
+
+### 6. Real-World Exact-CAD GraspNet-1Billion (Intel RealSense D435 — `test_seen` / `test_similar` / `test_novel`)
+<p align="center">
+  <img src="assets/figures/fig6_graspnet1b_real.jpg" alt="Real-World Exact-CAD GraspNet-1Billion Qualitative Results" width="98%"/>
 </p>
 
 ---
 
-## Quantitative Benchmark Results (920 Total Evaluations)
+## Quantitative Benchmark Results (1,088 Total Evaluations)
 
-All canonical per-episode and per-object JSON logs are frozen in [`benchmarks/`](benchmarks/).
+All canonical per-episode and per-object JSON logs are frozen in [`benchmarks/`](benchmarks/). Full datasets, exact-CAD subset, and baseline checkpoints are hosted on [**Google Drive**](https://drive.google.com/drive/folders/1avQxgWMTOCKY1cPxXlfRBC8KD-_-3SBF?usp=drive_link).
 
-### Table I — Suite-1: Cluttered YCB 6-DoF Grasping (30 episodes × 9 methods = 270 PhysX rollouts)
+### Table I — Suite-1: Cluttered YCB 6-DoF Grasping (30 episodes × 11 methods = 330 PhysX rollouts)
 *6 YCB objects/scene · Identical 24-view RGB-D scan & SurfInst-GS map (`23.03 dB PSNR`, `2.94 s/scene`)*
 
 | Method | Category | GSR (%) | Coll-Free (%) | Clean-SR (%) | Mean Disp (cm) | Plan (ms) |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: |
 | Single-View RGB-D Antipodal (`rgbd_single_view`) | Depth PC | 43.3 | 86.7 | 33.3 | 1.94 | **15.9** |
 | Official C++ GPD [ten Pas *et al.*] (`gpd_target_pc`) | Geometry PC | 30.0 | 90.0 | 30.0 | 1.44 | 419.9 |
-| GraspSplats-protocol Scene GPD [Ji *et al.*] (`graspsplats_gpd`) | 3DGS → GPD | 50.0 | 83.3 | 43.3 | 3.33 | 475.1 |
+| GraspSplats-protocol Scene GPD [Ji *et al.*, CoRL'24] (`graspsplats_gpd`) | 3DGS → GPD | 50.0 | 83.3 | 43.3 | 3.33 | 475.1 |
 | Contact-GraspNet [Sundermeyer *et al.*, ICRA'21] (`contact_graspnet_sv`) | Neural (SV) | 23.3 | 93.3 | 23.3 | 1.90 | 311.7 |
 | Contact-GraspNet on 3DGS PC (GaussianGrasper paradigm) (`contact_graspnet_gs`) | 3DGS → Neural | 50.0 | 90.0 | 46.7 | 1.47 | 297.4 |
+| NVIDIA GraspGen [Murali *et al.*, ICRA'26] (`graspgen_sv`, + GPU coll-filter) | Diffusion (SV) | 43.3 | 90.0 | 43.3 | 2.27 | 72.5 |
+| NVIDIA GraspGen on 3DGS PC (`graspgen_gs`, + GPU coll-filter) | 3DGS → Diffusion | 33.3 | 90.0 | 30.0 | 1.71 | 69.0 |
 | 24-View Open3D-PC + KNN Normals (`mv_pc_o3d_normals`) | Multi-View PC | 80.0 | **96.7** | 80.0 | **0.70** | 70.2 |
 | Ours w/o Ellipsoid Collision SDF (`ours_no_sdf`) | Ablation | 80.0 | 86.7 | 73.3 | 3.76 | 30.2 |
 | Ours w/o Analytic Normals $v_{\min}$ (`ours_no_normals`) | Ablation | 56.7 | **96.7** | 56.7 | 0.71 | 28.5 |
@@ -126,22 +136,33 @@ All canonical per-episode and per-object JSON logs are frozen in [`benchmarks/`]
 | 2 Front + 2 Random Views (`front_2_rand2`) | 4,909 | **65.0** | 75.0 | 50.0 |
 | **Ours: 2 Front + 2 Active NBV (`front_2_nbv2`)** | 5,436 | 55.0 | **90.0** | **55.0** |
 
-### Table V — Real-World GraspNet-1Billion Benchmark (6 Official RealSense Test Scenes, 54 Real Objects × 7 Methods = 378 Evals)
-*Real Intel RealSense D435 noisy depth across `test_seen` (`scene_0100, 0101`), `test_similar` (`scene_0130, 0131`), and `test_novel` (`scene_0160, 0161`) verified on dense 32-view ground-truth tabletop clouds*
+### Table V — Real-World Exact-CAD GraspNet-1Billion Benchmark (6 Official RealSense Test Scenes, 54 Real Objects × 9 Methods = 486 Evals)
+*Real Intel RealSense D435 captures across `test_seen` (`scene_0100, 0101`), `test_similar` (`scene_0130, 0131`), and `test_novel` (`scene_0160, 0161`), verified objectively against **official exact 3D CAD meshes** (`models/*/nontextured_simplified.ply`) at **exact 6D XML poses** (`annotations/0000.xml`)*
 
-| Method | Coll-Free (%) | FC-SR@0.6 (%) | Clean-FC (%) | FC-AP (%) | `test_novel` Clean-FC / AP | Plan (ms) |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| Contact-GraspNet SV [ICRA'21] | 1.9 | 9.3 | 0.0 | 0.0 | 0.0 / 0.0 | 309.4 |
-| Contact-GraspNet 3DGS | 3.7 | 3.7 | 0.0 | 0.0 | 0.0 / 0.0 | 284.1 |
-| Official C++ GPD [IJRR'17] | 18.5 | 33.3 | 1.9 | 1.5 | 0.0 / 0.0 | 844.7 |
-| GraspSplats-protocol Scene GPD | 18.5 | 27.8 | 5.6 | 5.9 | 14.3 / 11.4 | 374.6 |
-| Single-View RGB-D Antipodal | 14.8 | 50.0 | 11.1 | 9.3 | — | **18.8** |
-| 24-View Open3D-PC + KNN Normals | 25.9 | **64.8** | **22.2** | **17.0** | 14.3 / 11.4 | 198.4 |
-| **Ours (`SurfGrasp-GS v1.1`, + $\mathcal{L}_{\text{nrm}}$)** | **31.5** | 55.6 | **22.2** | **17.0** | **21.4 / 18.6** | 29.8 |
+| Method | Coll-Free (%) | FC@0.6 (%) | Clean-FC (%) | FC-AP (%) | Top-3 Clean (%) | `test_novel` (CF / AP) | Plan (ms) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| Contact-GraspNet SV [ICRA'21] | 16.7 | 11.1 | 0.0 | 2.6 | 9.3 | 0.0 / 5.7 | 459.8 |
+| Contact-GraspNet 3DGS | 5.6 | 5.6 | 0.0 | 0.4 | 7.4 | 0.0 / 1.4 | 448.2 |
+| GraspSplats-protocol Scene GPD [CoRL'24] | 24.1 | 29.6 | 7.4 | 8.9 | 18.5 | 14.3 / 20.0 | 366.0 |
+| Official C++ GPD [IJRR'17] | 33.3 | 42.6 | 13.0 | 12.6 | 33.3 | 14.3 / 14.3 | 837.5 |
+| NVIDIA GraspGen SV [ICRA'26] | 66.7 | 44.4 | 22.2 | 18.5 | 27.8 | 28.6 / 28.6 | 73.7 |
+| NVIDIA GraspGen 3DGS [ICRA'26] | **74.1** | 38.9 | 22.2 | 20.0 | 33.3 | 28.6 / 28.6 | 71.1 |
+| Single-View RGB-D Antipodal | 48.1 | 38.9 | 29.6 | 25.9 | 44.4 | 21.4 / 21.4 | **17.9** |
+| 24-View Open3D-PC + KNN Normals | 57.4 | 40.7 | **37.0** | **33.3** | **57.4** | 21.4 / 24.3 | 181.6 |
+| **Ours (`SurfGrasp-GS v1.2`)** | 53.7 | **57.4** | 35.2 | 32.2 | 50.0 | **42.9 / 37.1** | 26.8 |
 
 ---
 
-## Installation & Quick Start
+## Reproducibility: Datasets, Checkpoints & Quick Start
+
+All frozen evaluation data, the 6-scene RealSense + Exact-CAD GraspNet-1Billion subset (~365 MB instead of 65 GB), baseline checkpoints (NVIDIA GraspGen ICRA'26 Franka-Panda & Contact-GraspNet ICRA'21), and paper figures/videos are available on [**Google Drive**](https://drive.google.com/drive/folders/1avQxgWMTOCKY1cPxXlfRBC8KD-_-3SBF?usp=drive_link):
+
+| Archive on Google Drive | Contents | Size |
+| :--- | :--- | :---: |
+| `01_benchmarks_all_1088_evals.tar.gz` | All JSON benchmark logs (Suites 1–3, NBV, Exact-CAD GraspNet-1B) | ~60 KB |
+| `02_paper_figures_videos_pdf_v1.2.tar.gz` | All 300-DPI figures, 4 H.264 comparison MP4s, and IEEE PDF | ~17 MB |
+| `03_graspnet1b_6scenes_realsense_cad.tar.gz` | 6 official RealSense test scenes + 27 exact CAD `.ply` meshes & XML poses | ~365 MB |
+| `04_baseline_checkpoints_graspgen_cgn.tar.gz` | NVIDIA GraspGen (ICRA'26) Franka-Panda & Contact-GraspNet checkpoints | ~865 MB |
 
 ```bash
 conda create -n surfgrasp python=3.10 -y
@@ -149,10 +170,12 @@ conda activate surfgrasp
 pip install -r requirements.txt
 python -m mani_skill.utils.download_asset ycb
 
-# Optional environment variables for CUDA 3DGS worker, local VLM, Contact-GraspNet, and GraspNet-1Billion
+# Optional environment variables for CUDA 3DGS worker, local VLM, baselines, and GraspNet-1Billion
 export GSICP_PY=/path/to/env_with_diff_gaussian_rasterization/bin/python
 export SURFINST_VLM_DIR=/path/to/Qwen3-VL-2B-Instruct
 export CGN_PYTORCH_DIR=/path/to/contact_graspnet_pytorch
+export GRASPGEN_DIR=/path/to/GraspGen
+export GRASPGEN_FRANKA_CFG=/path/to/GraspGenModels/checkpoints/graspgen_franka_panda.yml
 export GRASPNET_1B_ROOT=/path/to/GraspNet-1Billion
 
 # Run benchmarks
@@ -160,8 +183,9 @@ python scripts/eval_suite1.py --episodes 30 --num_objects 6 --out benchmarks/sui
 python scripts/eval_suite2_parts.py --episodes 24 --num_objects 5
 python scripts/eval_suite3_place.py --episodes 24 --num_objects 6
 python scripts/eval_nbv_ablation.py --episodes 20 --num_objects 6
-python scripts/eval_graspnet1b_real.py
-python scripts/generate_paper_assets.py
+python scripts/eval_graspnet1b_real.py --gt_mode cad
+python scripts/generate_fig0_visual_architecture.py
+python scripts/generate_v12_expanded_assets.py
 ```
 
 ---
@@ -175,6 +199,7 @@ SurfGrasp-GS builds directly upon our surface-aligned instance-aware 3DGS SLAM f
   title   = {SurfGrasp-GS: Surface-Aligned Gaussian Native 6-DoF Grasping and Placement with Counterfactual Rendering Verification},
   author  = {Cao, Zhenzhong and Zhao, Chenyang and Song, Yinuo and Liu, Jingtai},
   journal = {IEEE Transactions / Robotics Manuscript},
-  year    = {2026}
+  year    = {2026},
+  url     = {https://github.com/zhenzhongcao/SurfGrasp-GS}
 }
 ```

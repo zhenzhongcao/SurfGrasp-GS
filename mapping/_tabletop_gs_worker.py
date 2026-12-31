@@ -199,17 +199,26 @@ def run_optimize(in_npz: str, out_npz: str, iters: int = 240, flatness_weight: f
 
     pts0, rgb0, oid0, vdir0 = _voxel_init_from_rgbd(rgbs, depths, seg_ids, K, c2w_list)
     N = len(pts0)
-    # k=36 on 2.2mm voxel grid spans ~1.2cm patch, smoothly suppressing real RealSense depth quantization ripple!
-    nrm0 = _estimate_tangent_normals(pts0, oid0, vdir0, k=36)
-    q0 = _init_normals_to_quat(nrm0)
-
-    # Surface-aligned initial scales: ultra-crisp 2.2mm disks on objects, 5.5mm disks on table
     is_fg = pts0[:, 2] > 0.003
-    sc0 = np.where(
-        is_fg[:, None],
-        np.log(np.array([[0.0024, 0.0024, 0.0007]], dtype=np.float32)),
-        np.log(np.array([[0.0060, 0.0060, 0.0014]], dtype=np.float32)),
-    )
+    if flatness_weight > 0.0:
+        # k=36 on 2.2mm voxel grid spans ~1.2cm patch, smoothly suppressing real RealSense depth quantization ripple!
+        nrm0 = _estimate_tangent_normals(pts0, oid0, vdir0, k=36)
+        q0 = _init_normals_to_quat(nrm0)
+        # Surface-aligned initial scales: ultra-crisp 2.2mm disks on objects, 5.5mm disks on table
+        sc0 = np.where(
+            is_fg[:, None],
+            np.log(np.array([[0.0024, 0.0024, 0.0007]], dtype=np.float32)),
+            np.log(np.array([[0.0060, 0.0060, 0.0014]], dtype=np.float32)),
+        )
+    else:
+        # True vanilla isotropic 3DGS (Kerbl et al. 2023): isotropic spheres & identity orientation
+        nrm0 = np.tile(np.array([[0.0, 0.0, 1.0]], dtype=np.float32), (N, 1))
+        q0 = np.tile(np.array([[1.0, 0.0, 0.0, 0.0]], dtype=np.float32), (N, 1))
+        sc0 = np.where(
+            is_fg[:, None],
+            np.log(np.array([[0.0024, 0.0024, 0.0024]], dtype=np.float32)),
+            np.log(np.array([[0.0055, 0.0055, 0.0055]], dtype=np.float32)),
+        )
     op0 = np.full((N, 1), 1.8, dtype=np.float32)
 
     means = torch.nn.Parameter(torch.tensor(pts0, dtype=torch.float32, device=device))
@@ -300,15 +309,17 @@ def run_optimize(in_npz: str, out_npz: str, iters: int = 240, flatness_weight: f
             loss_d = 0.0
 
         # Exact SurfInst-GS Canonical Surfel Flatness + Normal-Consistency regularization L_nrm:
-        # Keeps local +Z (axis 2) strictly the thin surfel normal (preventing 90-deg axis swaps & 47.5-deg photometric drift!)
-        loss_flat = scales[:, 2].mean() + 0.5 * F.relu(scales[:, 2] - 0.5 * torch.minimum(scales[:, 0], scales[:, 1])).mean()
-        if fg_prior_m.any():
-            R_fg = _quat_to_rotmat(rot_n[fg_prior_m])
-            z_ax = R_fg[:, :, 2]
-            loss_nrm = (1.0 - torch.abs((z_ax * nrm_prior_t[fg_prior_m]).sum(dim=-1))).mean()
+        if flatness_weight > 0.0:
+            loss_flat = scales[:, 2].mean() + 0.5 * F.relu(scales[:, 2] - 0.5 * torch.minimum(scales[:, 0], scales[:, 1])).mean()
+            if fg_prior_m.any():
+                R_fg = _quat_to_rotmat(rot_n[fg_prior_m])
+                z_ax = R_fg[:, :, 2]
+                loss_nrm = (1.0 - torch.abs((z_ax * nrm_prior_t[fg_prior_m]).sum(dim=-1))).mean()
+            else:
+                loss_nrm = 0.0
+            loss = loss_rgb + 0.55 * loss_d + float(flatness_weight) * loss_flat + 0.50 * loss_nrm
         else:
-            loss_nrm = 0.0
-        loss = loss_rgb + 0.55 * loss_d + float(flatness_weight) * loss_flat + 0.50 * loss_nrm
+            loss = loss_rgb + 0.55 * loss_d
 
         opt.zero_grad(set_to_none=True)
         loss.backward()

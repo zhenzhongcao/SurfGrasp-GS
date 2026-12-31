@@ -27,11 +27,14 @@ import json
 import os
 import sys
 import time
-from typing import Dict, List, Tuple
+import xml.etree.ElementTree as ET
+from typing import Dict, List, Optional, Tuple
 
 import cv2
 import numpy as np
 import open3d as o3d
+import trimesh
+from scipy.spatial.transform import Rotation
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if REPO_ROOT not in sys.path:
@@ -44,6 +47,8 @@ from baselines import (
     synthesize_mv_pc_baseline,
     synthesize_contact_graspnet_sv,
     synthesize_contact_graspnet_gs,
+    synthesize_graspgen_sv,
+    synthesize_graspgen_gs,
 )
 from grasp import GaussianGraspGenerator, GraspCandidate
 from critic import CounterfactualRenderer
@@ -201,7 +206,98 @@ def build_gt_verification_cloud(scan_all: Dict, voxel_size: float = 0.0025) -> D
 
     scene_xyz = np.concatenate(all_xyz_l, axis=0) if all_xyz_l else np.zeros((0, 3))
     scene_oid = np.concatenate(all_oid_l, axis=0) if all_oid_l else np.zeros((0,), dtype=np.int32)
-    return {"objects": obj_gt, "scene_xyz": scene_xyz, "scene_oid": scene_oid, "table_z": table_z}
+    return {"objects": obj_gt, "scene_xyz": scene_xyz, "scene_oid": scene_oid, "table_z": table_z, "gt_source": "32view_realsense"}
+
+
+def build_gt_from_exact_cad_meshes(scene_dir: str, scan_all: Dict, samples_per_obj: int = 4000) -> Dict:
+    """Build 100% noise-free exact Ground-Truth object surfaces & outward face normals directly from
+    official GraspNet-1Billion 3D CAD meshes (`models/<id:03d>/nontextured.ply`) and exact 6D XML poses
+    (`realsense/annotations/0000.xml`) transformed into the table frame via `cam0_wrt_table.npy`.
+
+    Eliminates RealSense depth ripple and Open3D KNN normal bias so every baseline is evaluated
+    against true physical object geometry.
+    """
+    rs_dir = os.path.join(scene_dir, "realsense")
+    xml_path = os.path.join(rs_dir, "annotations", "0000.xml")
+    cam0_wrt_table = np.load(os.path.join(rs_dir, "cam0_wrt_table.npy")).astype(np.float64)
+
+    # Estimate exact table_z from background points (label==0) for table clearance checks
+    K = scan_all["K"]
+    fx, fy, cx, cy = float(K[0, 0]), float(K[1, 1]), float(K[0, 2]), float(K[1, 2])
+    H, W = scan_all["depths"].shape[1:3]
+    ys, xs = np.meshgrid(np.arange(H, dtype=np.float32), np.arange(W, dtype=np.float32), indexing="ij")
+    u_dir, v_dir = (xs - cx) / fx, (ys - cy) / fy
+    bg_z = []
+    for vi in range(0, len(scan_all["depths"]), 4):
+        d = scan_all["depths"][vi]
+        s = scan_all["seg_ids"][vi]
+        m = (s == 0) & (d > 0.15) & (d < 1.35)
+        if np.any(m):
+            z = d[m][::12]
+            pc = np.stack([u_dir[m][::12] * z, v_dir[m][::12] * z, z], axis=1)
+            c2w = scan_all["c2w_list"][vi]
+            pw = pc @ c2w[:3, :3].T + c2w[:3, 3][None, :]
+            near = (np.abs(pw[:, 0]) < 0.45) & (np.abs(pw[:, 1]) < 0.45) & (pw[:, 2] > -0.02) & (pw[:, 2] < 0.03)
+            if np.any(near):
+                bg_z.append(pw[near, 2])
+    table_z = float(np.median(np.concatenate(bg_z))) if bg_z else 0.0
+
+    rng = np.random.default_rng(42)
+    root = ET.parse(xml_path).getroot()
+    obj_gt = {}
+    all_xyz_l, all_oid_l = [], []
+    for obj in root.findall("obj"):
+        xml_oid = int(obj.find("obj_id").text)
+        label_id = xml_oid + 1  # GraspNet-1Billion label PNG uses 1-indexed (obj_id + 1); 0 = background
+        pos = np.fromstring(obj.find("pos_in_world").text, sep=" ", dtype=np.float64)
+        quat_wxyz = np.fromstring(obj.find("ori_in_world").text, sep=" ", dtype=np.float64)
+        # Official GraspNet-1Billion XML stores quaternion as (w, x, y, z) -> scipy expects (x, y, z, w)
+        R_cam0 = Rotation.from_quat([quat_wxyz[1], quat_wxyz[2], quat_wxyz[3], quat_wxyz[0]]).as_matrix()
+        T_cam0_obj = np.eye(4, dtype=np.float64)
+        T_cam0_obj[:3, :3] = R_cam0
+        T_cam0_obj[:3, 3] = pos
+        T_table_obj = cam0_wrt_table @ T_cam0_obj
+
+        ply_path = os.path.join(GRASPNET_ROOT, "models", f"{xml_oid:03d}", "nontextured.ply")
+        if not os.path.exists(ply_path):
+            raise FileNotFoundError(f"Missing official GraspNet CAD mesh: {ply_path}")
+        mesh = trimesh.load(ply_path, force="mesh")
+        if isinstance(mesh, trimesh.Scene):
+            mesh = trimesh.util.concatenate(tuple(mesh.geometry.values()))
+        # Fix winding so face normals strictly point outward
+        trimesh.repair.fix_normals(mesh)
+        pts_local, face_idx = trimesh.sample.sample_surface(mesh, samples_per_obj, seed=42 + xml_oid)
+        nrm_local = np.asarray(mesh.face_normals[face_idx], dtype=np.float64)
+
+        R_w = T_table_obj[:3, :3]
+        t_w = T_table_obj[:3, 3]
+        p_w = pts_local @ R_w.T + t_w[None, :]
+        n_w = nrm_local @ R_w.T
+        n_w = n_w / (np.linalg.norm(n_w, axis=1, keepdims=True) + 1e-8)
+        # Double-check outward sign against object centroid (handles non-watertight scans cleanly)
+        c_obj = p_w.mean(axis=0)
+        if float(np.mean(np.sum((p_w - c_obj[None, :]) * n_w, axis=1))) < 0.0:
+            n_w = -n_w
+
+        obj_gt[label_id] = {
+            "xyz": p_w,
+            "nrm": n_w,
+            "center": c_obj,
+            "xml_oid": xml_oid,
+            "name": obj.find("obj_name").text if obj.find("obj_name") is not None else f"obj_{xml_oid:03d}",
+        }
+        all_xyz_l.append(p_w)
+        all_oid_l.append(np.full(len(p_w), label_id, dtype=np.int32))
+
+    scene_xyz = np.concatenate(all_xyz_l, axis=0) if all_xyz_l else np.zeros((0, 3))
+    scene_oid = np.concatenate(all_oid_l, axis=0) if all_oid_l else np.zeros((0,), dtype=np.int32)
+    return {
+        "objects": obj_gt,
+        "scene_xyz": scene_xyz,
+        "scene_oid": scene_oid,
+        "table_z": table_z,
+        "gt_source": "exact_cad_meshes",
+    }
 
 
 def evaluate_grasp_on_gt_cloud(
@@ -278,16 +374,25 @@ def evaluate_grasp_on_gt_cloud(
     }
 
 
-def run_graspnet1b_benchmark(save_fig: bool = True):
-    methods = [
-        "rgbd_single_view",
-        "gpd_target_pc",
-        "graspsplats_gpd",
-        "contact_graspnet_sv",
-        "contact_graspnet_gs",
-        "mv_pc_o3d_normals",
-        "ours_full",
-    ]
+def run_graspnet1b_benchmark(
+    save_fig: bool = True,
+    gt_mode: str = "cad",
+    methods: Optional[List[str]] = None,
+    out_name: str = "graspnet1b_real_6scenes_cad.json",
+    merge_into: str = "",
+):
+    if methods is None:
+        methods = [
+            "rgbd_single_view",
+            "gpd_target_pc",
+            "graspsplats_gpd",
+            "contact_graspnet_sv",
+            "contact_graspnet_gs",
+            "graspgen_sv",
+            "graspgen_gs",
+            "mv_pc_o3d_normals",
+            "ours_full",
+        ]
     records = {m: [] for m in methods}
     split_records = {sp: {m: [] for m in methods} for sp in SPLIT_SCENES}
     scene_stats = []
@@ -304,7 +409,10 @@ def run_graspnet1b_benchmark(save_fig: bool = True):
                     print(f"[WARN] Missing scene {sc_dir}, skipping", flush=True)
                     continue
                 scan_24, scan_32 = load_graspnet_scene(sc_dir, downsample=2)
-                gt = build_gt_verification_cloud(scan_32, voxel_size=0.0025)
+                if gt_mode == "cad":
+                    gt = build_gt_from_exact_cad_meshes(sc_dir, scan_32, samples_per_obj=4000)
+                else:
+                    gt = build_gt_verification_cloud(scan_32, voxel_size=0.0025)
                 table_z = gt["table_z"]
                 gs_map = build_surface_gs_from_scan(scan_24, iters=600, flatness_weight=0.15)
                 gen_ours = GaussianGraspGenerator(table_z=table_z, use_surface_normals=True, use_ellipsoid_sdf=True, adaptive_width=True)
@@ -315,14 +423,14 @@ def run_graspnet1b_benchmark(save_fig: bool = True):
                     if int(gs_map.get_object_mask(oid, min_opacity=0.22).sum()) >= 80
                 ]
                 print(
-                    f"\n[Real GraspNet-1B | {split_name:12s} | {sc}] {len(valid_oids)} real objects | "
+                    f"\n[Real GraspNet-1B ({gt['gt_source']}) | {split_name:12s} | {sc}] {len(valid_oids)} real objects | "
                     f"3DGS={len(gs_map.xyz):,} gs, PSNR={gs_map.psnr_db:.2f}dB, table_z={table_z:.3f}m",
                     flush=True,
                 )
                 scene_stats.append({
                     "split": split_name, "scene": sc, "num_objects": len(valid_oids),
                     "num_gs": int(len(gs_map.xyz)), "psnr_db": float(gs_map.psnr_db),
-                    "map_time_s": float(gs_map.map_time_s),
+                    "map_time_s": float(gs_map.map_time_s), "gt_source": gt["gt_source"],
                 })
 
                 best_vis_cand = None
@@ -338,6 +446,10 @@ def run_graspnet1b_benchmark(save_fig: bool = True):
                             cands, pms = synthesize_contact_graspnet_sv(scan_24, oid, top_k=6)
                         elif m == "contact_graspnet_gs":
                             cands, pms = synthesize_contact_graspnet_gs(gs_map, scan_24, oid, top_k=6)
+                        elif m == "graspgen_sv":
+                            cands, pms = synthesize_graspgen_sv(scan_24, oid, top_k=6, table_z=table_z)
+                        elif m == "graspgen_gs":
+                            cands, pms = synthesize_graspgen_gs(gs_map, scan_24, oid, top_k=6, table_z=table_z)
                         elif m == "mv_pc_o3d_normals":
                             cands, pms = synthesize_mv_pc_baseline(scan_24, oid, top_k=6)
                         elif m == "ours_full":
@@ -346,9 +458,14 @@ def run_graspnet1b_benchmark(save_fig: bool = True):
                             raise ValueError(m)
 
                         ev = evaluate_grasp_on_gt_cloud(cands[0] if cands else None, oid, gt)
+                        # Also compute Top-3 best clean FC / AP for multi-candidate recall visibility
+                        evs3 = [evaluate_grasp_on_gt_cloud(c, oid, gt) for c in cands[:3]] if cands else [ev]
+                        top3_clean = any(e["clean_fc_06"] for e in evs3)
+                        top3_ap = float(max(e["fc_ap"] for e in evs3))
                         rec = {
                             "split": split_name, "scene": sc, "oid": int(oid),
-                            "plan_ms": float(pms), "n_cands": len(cands), **ev,
+                            "plan_ms": float(pms), "n_cands": len(cands),
+                            "top3_clean_fc_06": top3_clean, "top3_fc_ap": top3_ap, **ev,
                         }
                         records[m].append(rec)
                         split_records[split_name][m].append(rec)
@@ -371,13 +488,14 @@ def run_graspnet1b_benchmark(save_fig: bool = True):
             ren.close()
 
     # Print Publication Table V
-    print("\n" + "=" * 98)
-    n_objs = len(records["ours_full"])
+    print("\n" + "=" * 112)
+    first_m = methods[0]
+    n_objs = len(records[first_m])
     mean_psnr = float(np.mean([s["psnr_db"] for s in scene_stats])) if scene_stats else 0.0
-    print(f"REAL-WORLD GRASPNET-1BILLION BENCHMARK (6 official test scenes, {n_objs} real objects, PSNR={mean_psnr:.2f} dB, {time.time()-t_all:.1f}s)")
-    print("=" * 98)
-    print(f"{'Method':<22s} | {'Coll-Free (%)':>13s} | {'FC-SR@0.6 (%)':>13s} | {'Clean-FC (%)':>12s} | {'FC-AP (%)':>10s} | {'Plan (ms)':>9s}")
-    print("-" * 98)
+    print(f"REAL-WORLD GRASPNET-1BILLION BENCHMARK [{gt_mode.upper()} GT] (6 official test scenes, {n_objs} real objects, PSNR={mean_psnr:.2f} dB, {time.time()-t_all:.1f}s)")
+    print("=" * 112)
+    print(f"{'Method':<22s} | {'Coll-Free (%)':>13s} | {'FC-SR@0.6 (%)':>13s} | {'Clean-FC (%)':>12s} | {'FC-AP (%)':>10s} | {'Top3-Clean':>10s} | {'Plan (ms)':>9s}")
+    print("-" * 112)
     summary = {}
     for m in methods:
         rs = records[m]
@@ -386,10 +504,15 @@ def run_graspnet1b_benchmark(save_fig: bool = True):
         fc = 100.0 * sum(r["fc_06"] for r in rs) / n
         cfc = 100.0 * sum(r["clean_fc_06"] for r in rs) / n
         ap = 100.0 * float(np.mean([r["fc_ap"] for r in rs]))
+        t3c = 100.0 * sum(r["top3_clean_fc_06"] for r in rs) / n
+        t3ap = 100.0 * float(np.mean([r["top3_fc_ap"] for r in rs]))
         pms = float(np.mean([r["plan_ms"] for r in rs]))
-        summary[m] = {"coll_free": cf, "fc_06": fc, "clean_fc_06": cfc, "fc_ap": ap, "plan_ms": pms}
-        print(f"{m:<22s} | {cf:12.1f}% | {fc:12.1f}% | {cfc:11.1f}% | {ap:9.1f}% | {pms:8.1f}")
-    print("=" * 98)
+        summary[m] = {
+            "coll_free": cf, "fc_06": fc, "clean_fc_06": cfc, "fc_ap": ap,
+            "top3_clean_fc_06": t3c, "top3_fc_ap": t3ap, "plan_ms": pms,
+        }
+        print(f"{m:<22s} | {cf:12.1f}% | {fc:12.1f}% | {cfc:11.1f}% | {ap:9.1f}% | {t3c:9.1f}% | {pms:8.1f}")
+    print("=" * 112)
 
     # Per-split Clean-FC breakdown (Seen / Similar / Novel)
     split_summary = {}
@@ -397,7 +520,7 @@ def run_graspnet1b_benchmark(save_fig: bool = True):
     for sp in SPLIT_SCENES:
         split_summary[sp] = {}
         line = f"  {sp:13s}: "
-        for m in ("graspsplats_gpd", "contact_graspnet_sv", "contact_graspnet_gs", "mv_pc_o3d_normals", "ours_full"):
+        for m in methods:
             rs = split_records[sp][m]
             n = max(len(rs), 1)
             cfc = 100.0 * sum(r["clean_fc_06"] for r in rs) / n
@@ -407,7 +530,8 @@ def run_graspnet1b_benchmark(save_fig: bool = True):
         print(line)
 
     out_data = {
-        "dataset": "GraspNet-1Billion (Intel RealSense D435, Official Test Splits)",
+        "dataset": f"GraspNet-1Billion (Intel RealSense D435, Official Test Splits, GT={gt_mode})",
+        "gt_mode": gt_mode,
         "num_scenes": len(scene_stats),
         "num_objects": n_objs,
         "mean_psnr_db": mean_psnr,
@@ -416,12 +540,23 @@ def run_graspnet1b_benchmark(save_fig: bool = True):
         "split_summary": split_summary,
         "records": records,
     }
+    if merge_into and os.path.exists(merge_into):
+        with open(merge_into, "r", encoding="utf-8") as f:
+            base = json.load(f)
+        base.setdefault("summary", {}).update(summary)
+        base.setdefault("records", {}).update(records)
+        for sp in SPLIT_SCENES:
+            base.setdefault("split_summary", {}).setdefault(sp, {}).update(split_summary[sp])
+        with open(merge_into, "w", encoding="utf-8") as f:
+            json.dump(base, f, indent=2)
+        print(f"[Merged] {list(summary.keys())} -> {merge_into}", flush=True)
+
     for sub in ("benchmarks", "outputs"):
-        out_p = os.path.join(REPO_ROOT, sub, "graspnet1b_real_6scenes.json")
+        out_p = os.path.join(REPO_ROOT, sub, out_name)
         os.makedirs(os.path.dirname(out_p), exist_ok=True)
         with open(out_p, "w", encoding="utf-8") as f:
             json.dump(out_data, f, indent=2)
-    print(f"[Saved] {os.path.join(REPO_ROOT, 'benchmarks', 'graspnet1b_real_6scenes.json')}", flush=True)
+    print(f"[Saved] {os.path.join(REPO_ROOT, 'benchmarks', out_name)}", flush=True)
 
     # Save Real-World Figure 6 (Seen / Similar / Novel RealSense RGB + PC vs 3DGS Counterfactual Grasps)
     if save_fig and vis_examples:
@@ -442,7 +577,7 @@ def run_graspnet1b_benchmark(save_fig: bool = True):
             row_b = np.hstack([cv2.copyMakeBorder(x, 2, 2, 2, 2, cv2.BORDER_CONSTANT, value=(226, 232, 240)) for x in (c1, c2, c3, c4)])
             hdr = np.full((34, row_b.shape[1], 3), (15, 23, 42), dtype=np.uint8)
             cv2.line(hdr, (0, 32), (row_b.shape[1], 32), (56, 189, 248), 2)
-            txt = f"GraspNet-1Billion [{ex['split'].upper()}] {ex['scene']} (obj #{ex['oid']})  |  Real RealSense 3DGS PSNR: {ex['psnr']:.1f} dB  |  Clean Force-Closure: cos={ex['anti_cos']:.2f}"
+            txt = f"GraspNet-1Billion [{ex['split'].upper()}] {ex['scene']} (obj #{ex['oid']})  |  RealSense 3DGS PSNR: {ex['psnr']:.1f} dB  |  Exact-CAD Clean FC: cos={ex['anti_cos']:.2f}"
             cv2.putText(hdr, txt, (12, 23), cv2.FONT_HERSHEY_SIMPLEX, 0.54, (248, 250, 252), 1, cv2.LINE_AA)
             rows.append(np.vstack([hdr, row_b]))
         fig6 = np.vstack(rows)
@@ -454,5 +589,15 @@ def run_graspnet1b_benchmark(save_fig: bool = True):
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--no_fig", action="store_true")
+    p.add_argument("--gt_mode", choices=["cad", "cloud"], default="cad")
+    p.add_argument("--methods", nargs="+", default=None)
+    p.add_argument("--out_name", default="graspnet1b_real_6scenes_cad.json")
+    p.add_argument("--merge_into", default="")
     args = p.parse_args()
-    run_graspnet1b_benchmark(save_fig=not args.no_fig)
+    run_graspnet1b_benchmark(
+        save_fig=not args.no_fig,
+        gt_mode=args.gt_mode,
+        methods=args.methods,
+        out_name=args.out_name,
+        merge_into=args.merge_into,
+    )

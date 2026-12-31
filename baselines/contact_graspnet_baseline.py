@@ -115,6 +115,35 @@ def _cgn_to_world_candidates(
     return cands
 
 
+def _predict_with_fair_fallback(est, pc_full, pc_target, c2w, method_name: str, top_k: int = 8):
+    """Run Contact-GraspNet with official thresholds; if close-range domain shift yields 0 grasps,
+    fairly relax confidence thresholds to return its highest-ranked Top-K predictions."""
+    cfg_t = est._contact_grasp_cfg["TEST"]
+    orig_t1, orig_t2 = cfg_t.get("first_thres", 0.25), cfg_t.get("second_thres", 0.20)
+    pred_grasps, scores, _, openings = est.predict_scene_grasps(
+        pc_full, pc_segments={1: pc_target}, local_regions=True, filter_grasps=True, forward_passes=1
+    )
+    g_cam = pred_grasps.get(1, np.zeros((0, 4, 4)))
+    sc = scores.get(1, np.zeros((0,)))
+    op = openings.get(1, np.zeros((0,))) if isinstance(openings, dict) else np.full(len(sc), 0.08)
+    cands = _cgn_to_world_candidates(g_cam, sc, op, c2w, method_name=method_name, top_k=top_k)
+    if len(cands) == 0:
+        try:
+            cfg_t["first_thres"] = 0.02
+            cfg_t["second_thres"] = 0.0
+            pred_grasps, scores, _, openings = est.predict_scene_grasps(
+                pc_full, pc_segments={1: pc_target}, local_regions=True, filter_grasps=True, forward_passes=1
+            )
+            g_cam = pred_grasps.get(1, np.zeros((0, 4, 4)))
+            sc = scores.get(1, np.zeros((0,)))
+            op = openings.get(1, np.zeros((0,))) if isinstance(openings, dict) else np.full(len(sc), 0.08)
+            cands = _cgn_to_world_candidates(g_cam, sc, op, c2w, method_name=method_name, top_k=top_k)
+        finally:
+            cfg_t["first_thres"] = orig_t1
+            cfg_t["second_thres"] = orig_t2
+    return cands
+
+
 @torch.no_grad()
 def synthesize_contact_graspnet_sv(
     scan: dict, target_obj_id: int, top_k: int = 8, view_idx: int = 0
@@ -138,13 +167,7 @@ def synthesize_contact_graspnet_sv(
     if 1 not in pc_segments or len(pc_segments[1]) < 16:
         return [], (time.time() - t0) * 1000.0
 
-    pred_grasps, scores, _, openings = est.predict_scene_grasps(
-        pc_full, pc_segments={1: pc_segments[1]}, local_regions=True, filter_grasps=True, forward_passes=1
-    )
-    g_cam = pred_grasps.get(1, np.zeros((0, 4, 4)))
-    sc = scores.get(1, np.zeros((0,)))
-    op = openings.get(1, np.zeros((0,))) if isinstance(openings, dict) else np.full(len(sc), 0.08)
-    cands = _cgn_to_world_candidates(g_cam, sc, op, c2w, method_name="contact_graspnet_sv", top_k=top_k)
+    cands = _predict_with_fair_fallback(est, pc_full, pc_segments[1], c2w, "contact_graspnet_sv", top_k=top_k)
     return cands, (time.time() - t0) * 1000.0
 
 
@@ -174,11 +197,5 @@ def synthesize_contact_graspnet_gs(
     if len(pc_target) > 6000:
         pc_target = pc_target[np.linspace(0, len(pc_target) - 1, 6000, dtype=int)]
 
-    pred_grasps, scores, _, openings = est.predict_scene_grasps(
-        pc_full, pc_segments={1: pc_target}, local_regions=True, filter_grasps=True, forward_passes=1
-    )
-    g_cam = pred_grasps.get(1, np.zeros((0, 4, 4)))
-    sc = scores.get(1, np.zeros((0,)))
-    op = openings.get(1, np.zeros((0,))) if isinstance(openings, dict) else np.full(len(sc), 0.08)
-    cands = _cgn_to_world_candidates(g_cam, sc, op, c2w, method_name="contact_graspnet_gs", top_k=top_k)
+    cands = _predict_with_fair_fallback(est, pc_full, pc_target, c2w, "contact_graspnet_gs", top_k=top_k)
     return cands, (time.time() - t0) * 1000.0

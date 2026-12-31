@@ -215,18 +215,19 @@
 
 <header class="hero">
   <div class="container">
-    <div class="venue-pill">Closed-Loop 3DGS Manipulation · 920 Total Evaluations</div>
+    <div class="venue-pill">Closed-Loop 3DGS Manipulation · 1,088 Total Evaluations (v1.2)</div>
     <h1 class="paper-title">
       <span class="title-accent">SurfGrasp-GS</span>: Surface-Aligned Gaussian Native 6-DoF Grasping and Placement with Counterfactual Rendering Verification
     </h1>
     <div class="authors">Zhenzhong Cao, Chenyang Zhao, Yinuo Song, and Jingtai Liu</div>
     <div class="affil">Institute of Robotics and Automatic Information System, Nankai University · Tianjin Key Laboratory of Intelligent Robotics</div>
     <p class="subtitle">
-      Stop degrading 3D Gaussian Splatting maps back into noisy point clouds. SurfGrasp-GS operates <strong>natively on surface-aligned 3D Gaussians</strong> across 31 ms analytic-normal grasping, anisotropic ellipsoid collision SDF, CUDA counterfactual VLM verification, active NBV, and gravity-verified placement.
+      Stop degrading 3D Gaussian Splatting maps back into noisy point clouds. SurfGrasp-GS operates <strong>natively on surface-aligned 3D Gaussians</strong> across training-free 31 ms analytic-normal grasping, anisotropic ellipsoid collision SDF, CUDA counterfactual VLM verification, active NBV, and gravity-verified placement.
     </p>
     <div class="cta-row">
       <a class="btn primary" href="assets/SurfGrasp-GS_Paper.pdf" target="_blank">📄 Paper (IEEE PDF)</a>
       <a class="btn secondary" href="https://github.com/zhenzhongcao/SurfGrasp-GS" target="_blank">💻 GitHub Code</a>
+      <a class="btn" href="https://drive.google.com/drive/folders/1avQxgWMTOCKY1cPxXlfRBC8KD-_-3SBF?usp=drive_link" target="_blank">📦 Data &amp; Checkpoints (Drive)</a>
       <a class="btn" href="#videos">🎬 Physics Videos</a>
       <a class="btn" href="https://zhenzhongcao.github.io/SurfInst-GS/" target="_blank">🗺️ SurfInst-GS SLAM</a>
     </div>
@@ -235,7 +236,7 @@
       <div class="kpi-card">
         <div class="kpi-val">90.0% / 86.7%</div>
         <div class="kpi-label">Suite-1 GSR / Clean-SR</div>
-        <div class="kpi-sub">31.0 ms · +40.0 pt vs C-GraspNet &amp; +6.7 pt vs O3D-PC</div>
+        <div class="kpi-sub">31.0 ms · +43.4 pt vs GraspGen (ICRA'26) &amp; GPD</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-val purple">70.8% Part-Acc</div>
@@ -248,9 +249,9 @@
         <div class="kpi-sub">83.3% Stable · 4.5× more upright than Naive Drop</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-val">#1 Coll-Free &amp; Novel</div>
-        <div class="kpi-label">Real GraspNet-1Billion</div>
-        <div class="kpi-sub">31.5% CF · 21.4% Novel Clean-FC · 29.8 ms (6.7× faster)</div>
+        <div class="kpi-val">#1 Novel (42.9%)</div>
+        <div class="kpi-label">Exact-CAD GraspNet-1B</div>
+        <div class="kpi-sub">57.4% FC@0.6 · 50.0% Top-3 · 26.8 ms (2.7× GraspGen)</div>
       </div>
     </div>
   </div>
@@ -261,13 +262,14 @@
   <div class="container-wide">
     <h2 class="sec-title">Closed-Loop PhysX Comparison Videos</h2>
     <p class="sec-desc">
-      Switch between all three closed-loop Franka Panda physics suites in ManiSkill3 (1280×720 H.264). Every comparison runs on identical random seeds, identical 24-view RGB-D scans, and real PhysX gravity &amp; contact dynamics.
+      Switch between all four closed-loop Franka Panda physics suites in ManiSkill3 (1280×720 H.264), including side-by-side comparisons against <strong>GraspSplats-GPD (CoRL'24)</strong>, <strong>NVIDIA GraspGen (ICRA'26)</strong>, <strong>Naive Drop</strong>, and <strong>2-View Stereo Occlusion</strong>.
     </p>
 
     <div class="tabs" id="video-tabs">
-      <button class="tab-btn active" data-target="vid-suite1">Suite-1: Cluttered 6-DoF Grasping</button>
+      <button class="tab-btn active" data-target="vid-suite1">Suite-1: Cluttered Grasping (vs GPD &amp; GraspGen)</button>
       <button class="tab-btn" data-target="vid-suite2">Suite-2: 3DGS CF Part-Grasping</button>
       <button class="tab-btn" data-target="vid-suite3">Suite-3: Pick-and-Place + 2.0 s Gravity</button>
+      <button class="tab-btn" data-target="vid-nbv">Active NBV: 2-View Occlusion Recovery</button>
     </div>
 
     <div id="vid-suite1" class="panel active">
@@ -276,7 +278,7 @@
           <source src="assets/videos/surfgrasp_suite1_clutter_compare.mp4" type="video/mp4" />
         </video>
         <div class="media-caption">
-          <strong>Suite-1 Side-by-Side Rollout (GraspSplats-GPD vs. Ours SurfGrasp-GS):</strong> On <code>035_power_drill</code> and <code>014_lemon</code>, GraspSplats-GPD misses or sends neighboring clutter flying 46.0 cm, while SurfGrasp-GS lifts cleanly at <strong>~30 ms</strong> with <strong>0.0–0.3 cm</strong> clutter displacement.
+          <strong>Suite-1 Side-by-Side Rollouts (GraspSplats-GPD &amp; NVIDIA GraspGen ICRA'26 vs. Ours SurfGrasp-GS):</strong> Across cluttered YCB scenes (<code>035_power_drill</code>, <code>014_lemon</code>), SurfGrasp-GS lifts cleanly at <strong>~31 ms</strong> with minimal clutter disturbance while outperforming both GPD and diffusion baselines.
         </div>
       </div>
     </div>
@@ -298,7 +300,18 @@
           <source src="assets/videos/surfgrasp_suite3_pick_place.mp4" type="video/mp4" />
         </video>
         <div class="media-caption">
-          <strong>Suite-3 Pick-and-Place + 2.0 s Real Gravity Settle (Naive Drop vs. Ours):</strong> On <code>010_potted_meat_can</code> and <code>008_pudding_box</code>, Naive Drop topples to 88.5° or knocks clutter 16.2 cm, whereas SurfGrasp-GS releases flush and upright (<strong>0.1°–0.6° tilt</strong>).
+          <strong>Suite-3 Pick-and-Place + 2.0 s Real Gravity Settle (Naive Drop vs. Ours):</strong> On <code>010_potted_meat_can</code> and <code>008_pudding_box</code>, Naive Drop topples to 88.5° or knocks clutter 16.2 cm, whereas SurfGrasp-GS releases flush and upright (<strong>0.1°–0.8° tilt</strong>).
+        </div>
+      </div>
+    </div>
+
+    <div id="vid-nbv" class="panel">
+      <div class="media-card">
+        <video controls muted loop playsinline preload="metadata">
+          <source src="assets/videos/surfgrasp_nbv_occlusion.mp4" type="video/mp4" />
+        </video>
+        <div class="media-caption">
+          <strong>Active NBV Backside Occlusion Recovery (2-View Stereo Only vs. +2 Uncertainty-Guided NBV):</strong> Under harsh 2-view front stereo observation (&gt;260° backside unseen), our opacity/flatness-guided Active NBV completes occluded backside geometry (+66–110% surfels) and turns failed partial-view grasps into clean collision-free lifts.
         </div>
       </div>
     </div>
@@ -343,28 +356,34 @@
 <!-- 3DGS vs PointCloud Counterfactual Showcase -->
 <section id="counterfactual" class="alt">
   <div class="container">
-    <h2 class="sec-title">Why 3DGS Counterfactual Rendering Beats Point Clouds</h2>
+    <h2 class="sec-title">Qualitative Gallery: 3DGS Counterfactual, 3-Way Clutter &amp; Active NBV</h2>
     <p class="sec-desc">
-      Controlled ablation on identical candidate pools, viewpoints, and local Qwen3-VL-2B-Instruct critic. Photorealistic 3DGS splatting preserves sharp lighting, handles, and solid pad contact without background bleed-through.
+      Controlled visual ablations across 2D RGB prompting (PIVOT/MOKA), sparse point-cloud projection, NVIDIA GraspGen (ICRA'26), GraspSplats-GPD, and 2-view stereo occlusion recovery.
     </p>
     <div class="media-card" style="margin-bottom: 22px;">
-      <img src="assets/figures/fig2_cf_3dgs_vs_pc.jpg" alt="3DGS vs Point-Cloud Counterfactual Rendering" />
+      <img src="assets/figures/fig2_cf_3dgs_vs_pc.jpg" alt="3-Column Visual Verification Ablation" />
       <div class="media-caption">
-        <strong>Left:</strong> Sparse point-cloud projections lose handle/shaft contrast and bleed background pixels through thin walls (<code>Part-Acc: False</code>). <strong>Right:</strong> 3DGS counterfactual multi-view grids cleanly expose exact green pad contact on the red mug handle/rim and wooden hammer shaft (<code>Part-Acc: True</code>).
+        <strong>3-Column Ablation (2D RGB PIVOT/MOKA | Sparse Point-Cloud | Ours 3DGS Counterfactual)</strong> across <code>025_mug</code>, <code>048_hammer</code>, and <code>024_bowl</code> using identical candidate pools and local Qwen3-VL-2B-Instruct.
       </div>
     </div>
-    <div class="grid-3">
+    <div class="grid-2" style="margin-bottom: 20px;">
       <div class="media-card">
-        <img src="assets/figures/fig3_suite1_clutter_strip.jpg" alt="Suite-1 Strip" />
-        <div class="media-caption"><strong>Suite-1:</strong> Clutter-free 29.3 ms lift vs. GraspSplats-GPD failure.</div>
+        <img src="assets/figures/fig3_suite1_clutter_strip.jpg" alt="Suite-1 3-Way Strip" />
+        <div class="media-caption"><strong>Suite-1 3-Way Comparison:</strong> GraspSplats-GPD vs. NVIDIA GraspGen (ICRA'26) vs. Ours SurfGrasp-GS (31 ms).</div>
       </div>
+      <div class="media-card">
+        <img src="assets/figures/fig7_nbv_ablation.jpg" alt="Active NBV Ablation" />
+        <div class="media-caption"><strong>Active NBV Occlusion Recovery:</strong> 2-View Backside Holes → +2 Random → +2 Ours Active NBV &amp; Clean Lift.</div>
+      </div>
+    </div>
+    <div class="grid-2">
       <div class="media-card">
         <img src="assets/figures/fig4_suite2_part_grasp.jpg" alt="Suite-2 Strip" />
         <div class="media-caption"><strong>Suite-2:</strong> Zero-shot functional part selection &amp; live PhysX lift.</div>
       </div>
       <div class="media-card">
         <img src="assets/figures/fig5_suite3_pick_place.jpg" alt="Suite-3 Strip" />
-        <div class="media-caption"><strong>Suite-3:</strong> Upright 0.6° settle vs. Naive Drop toppling 88.5°.</div>
+        <div class="media-caption"><strong>Suite-3:</strong> 2-Object Pick-and-Place + 3DGS CF Placement Preview (0.8° upright settle vs. 88.5° Naive topple).</div>
       </div>
     </div>
   </div>
@@ -373,14 +392,14 @@
 <!-- Real-World GraspNet-1Billion -->
 <section id="realworld">
   <div class="container">
-    <h2 class="sec-title">Real-World Validation on GraspNet-1Billion (Intel RealSense D435)</h2>
+    <h2 class="sec-title">Real-World Exact-CAD Validation on GraspNet-1Billion (Intel RealSense D435)</h2>
     <p class="sec-desc">
-      Evaluated across 6 official GraspNet-1Billion test scenes spanning <code>test_seen</code>, <code>test_similar</code>, and <code>test_novel</code> (54 real densely packed objects × 7 methods = 378 evaluations). Normal-consistency regularization (L<sub>nrm</sub>) reduces real-sensor surfel drift from 47.5° to 35.0°, achieving <strong>#1 Collision-Free (31.5%)</strong>, <strong>#1 unseen <code>test_novel</code> Clean-FC / AP (21.4% / 18.6%)</strong>, and <strong>29.8 ms</strong> planning (6.7× faster than Open3D-PC).
+      Evaluated across 6 official GraspNet-1Billion test scenes spanning <code>test_seen</code>, <code>test_similar</code>, and <code>test_novel</code> (54 real objects × 9 methods = 486 evaluations), verified objectively against <strong>official exact 3D CAD meshes &amp; exact 6D XML poses</strong>. SurfGrasp-GS achieves <strong>#1 exact-CAD Force-Closure (57.4%)</strong>, <strong>#1 unseen <code>test_novel</code> Clean-FC / AP (42.9% / 37.1%, 2.0× Open3D-PC)</strong>, outperforms <strong>NVIDIA GraspGen (ICRA'26) by +13.0 pt Clean-FC</strong>, and runs in <strong>26.8 ms</strong> (2.7× faster than GraspGen, 6.8× faster than Open3D-PC).
     </p>
     <div class="media-card">
       <img src="assets/figures/fig6_graspnet1b_real.jpg" alt="Real-World GraspNet-1Billion Qualitative Showcase" />
       <div class="media-caption">
-        Real noisy Intel RealSense D435 multi-view RGB-D captures reconstructed into surface-aligned 3DGS (~20.3 dB PSNR) with crisp counterfactual grasp close-ups across all three official GraspNet-1Billion test splits.
+        Real noisy Intel RealSense D435 multi-view RGB-D captures reconstructed into surface-aligned 3DGS (~20.2 dB PSNR) with crisp counterfactual grasp close-ups verified on exact 3D CAD meshes.
       </div>
     </div>
   </div>
@@ -389,9 +408,9 @@
 <!-- Interactive Quantitative Benchmarks -->
 <section id="benchmarks" class="alt">
   <div class="container">
-    <h2 class="sec-title">Quantitative Benchmark Explorer (920 Evaluations)</h2>
+    <h2 class="sec-title">Quantitative Benchmark Explorer (1,088 Evaluations)</h2>
     <p class="sec-desc">
-      Explore full quantitative tables across all four closed-loop ManiSkill3 physics suites (542 rollouts) and real-world GraspNet-1Billion (378 evaluations).
+      Explore full quantitative tables across all four closed-loop ManiSkill3 physics suites (602 rollouts) and real-world exact-CAD GraspNet-1Billion (486 evaluations). Full JSON logs, CAD subset &amp; checkpoints are hosted on <a href="https://drive.google.com/drive/folders/1avQxgWMTOCKY1cPxXlfRBC8KD-_-3SBF?usp=drive_link" target="_blank" style="color:var(--blue);font-weight:700;">Google Drive</a>.
     </p>
 
     <div class="media-card" style="margin-bottom: 24px;">
@@ -399,11 +418,11 @@
     </div>
 
     <div class="tabs" id="bench-tabs">
-      <button class="tab-btn blue-tab active" data-target="tbl-s1">Table I: Suite-1 (270)</button>
+      <button class="tab-btn blue-tab active" data-target="tbl-s1">Table I: Suite-1 (330)</button>
       <button class="tab-btn blue-tab" data-target="tbl-s2">Table II: Suite-2 Parts (96)</button>
       <button class="tab-btn blue-tab" data-target="tbl-s3">Table III: Suite-3 Place (96)</button>
       <button class="tab-btn blue-tab" data-target="tbl-nbv">Table IV: Active NBV (80)</button>
-      <button class="tab-btn blue-tab" data-target="tbl-gn1b">Table V: Real GraspNet-1B (378)</button>
+      <button class="tab-btn blue-tab" data-target="tbl-gn1b">Table V: Real GraspNet-1B CAD (486)</button>
     </div>
 
     <div id="tbl-s1" class="panel active">
@@ -413,9 +432,11 @@
           <tbody>
             <tr><td>Single-View RGB-D Antipodal</td><td>43.3</td><td>86.7</td><td>33.3</td><td>1.94</td><td class="best">15.9</td></tr>
             <tr><td>Official C++ GPD (Target PC)</td><td>30.0</td><td>90.0</td><td>30.0</td><td>1.44</td><td>419.9</td></tr>
-            <tr><td>GraspSplats-protocol Scene GPD</td><td>50.0</td><td>83.3</td><td>43.3</td><td>3.33</td><td>475.1</td></tr>
+            <tr><td>GraspSplats-protocol Scene GPD (CoRL'24)</td><td>50.0</td><td>83.3</td><td>43.3</td><td>3.33</td><td>475.1</td></tr>
             <tr><td>Contact-GraspNet (ICRA'21, Single-View)</td><td>23.3</td><td>93.3</td><td>23.3</td><td>1.90</td><td>311.7</td></tr>
             <tr><td>Contact-GraspNet on 3DGS PC (GaussianGrasper)</td><td>50.0</td><td>90.0</td><td>46.7</td><td>1.47</td><td>297.4</td></tr>
+            <tr><td>NVIDIA GraspGen (ICRA'26, Single-View + Coll-Filter)</td><td>43.3</td><td>90.0</td><td>43.3</td><td>2.27</td><td>72.5</td></tr>
+            <tr><td>NVIDIA GraspGen on 3DGS PC (ICRA'26)</td><td>33.3</td><td>90.0</td><td>30.0</td><td>1.71</td><td>69.0</td></tr>
             <tr><td>24-View Open3D-PC + KNN Normals</td><td>80.0</td><td class="best">96.7</td><td>80.0</td><td class="best">0.70</td><td>70.2</td></tr>
             <tr><td>Ours w/o Ellipsoid Collision SDF</td><td>80.0</td><td>86.7</td><td>73.3</td><td>3.76</td><td>30.2</td></tr>
             <tr><td>Ours w/o Analytic Normals v<sub>min</sub></td><td>56.7</td><td class="best">96.7</td><td>56.7</td><td>0.71</td><td>28.5</td></tr>
@@ -470,15 +491,17 @@
     <div id="tbl-gn1b" class="panel">
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Method (6 RealSense Test Scenes, 54 Real Objs)</th><th>Coll-Free (%)</th><th>FC@0.6 (%)</th><th>Clean-FC (%)</th><th>FC-AP (%)</th><th>Novel (CF / AP)</th><th>Plan (ms)</th></tr></thead>
+          <thead><tr><th>Method (6 RealSense Scenes, Exact-CAD GT, 54 Objs)</th><th>Coll-Free (%)</th><th>FC@0.6 (%)</th><th>Clean-FC (%)</th><th>FC-AP (%)</th><th>Top-3 Clean</th><th>Novel (CF / AP)</th><th>Plan (ms)</th></tr></thead>
           <tbody>
-            <tr><td>Contact-GraspNet SV (ICRA'21)</td><td>1.9</td><td>9.3</td><td>0.0</td><td>0.0</td><td>0.0 / 0.0</td><td>309.4</td></tr>
-            <tr><td>Contact-GraspNet 3DGS</td><td>3.7</td><td>3.7</td><td>0.0</td><td>0.0</td><td>0.0 / 0.0</td><td>284.1</td></tr>
-            <tr><td>Official C++ GPD (Target PC)</td><td>18.5</td><td>33.3</td><td>1.9</td><td>1.5</td><td>0.0 / 0.0</td><td>844.7</td></tr>
-            <tr><td>GraspSplats-protocol Scene GPD</td><td>18.5</td><td>27.8</td><td>5.6</td><td>5.9</td><td>14.3 / 11.4</td><td>374.6</td></tr>
-            <tr><td>Single-View RGB-D Antipodal</td><td>14.8</td><td>50.0</td><td>11.1</td><td>9.3</td><td>—</td><td class="best">18.8</td></tr>
-            <tr><td>24-View Open3D-PC + KNN Normals</td><td>25.9</td><td class="best">64.8</td><td class="best">22.2</td><td class="best">17.0</td><td>14.3 / 11.4</td><td>198.4</td></tr>
-            <tr class="ours-row"><td>Ours (SurfGrasp-GS v1.1 + L<sub>nrm</sub>)</td><td class="best">31.5</td><td>55.6</td><td class="best">22.2</td><td class="best">17.0</td><td class="best">21.4 / 18.6</td><td>29.8</td></tr>
+            <tr><td>Contact-GraspNet SV (ICRA'21)</td><td>16.7</td><td>11.1</td><td>0.0</td><td>2.6</td><td>9.3</td><td>0.0 / 5.7</td><td>459.8</td></tr>
+            <tr><td>Contact-GraspNet 3DGS</td><td>5.6</td><td>5.6</td><td>0.0</td><td>0.4</td><td>7.4</td><td>0.0 / 1.4</td><td>448.2</td></tr>
+            <tr><td>GraspSplats-protocol Scene GPD (CoRL'24)</td><td>24.1</td><td>29.6</td><td>7.4</td><td>8.9</td><td>18.5</td><td>14.3 / 20.0</td><td>366.0</td></tr>
+            <tr><td>Official C++ GPD (Target PC)</td><td>33.3</td><td>42.6</td><td>13.0</td><td>12.6</td><td>33.3</td><td>14.3 / 14.3</td><td>837.5</td></tr>
+            <tr><td>NVIDIA GraspGen SV (ICRA'26)</td><td>66.7</td><td>44.4</td><td>22.2</td><td>18.5</td><td>27.8</td><td>28.6 / 28.6</td><td>73.7</td></tr>
+            <tr><td>NVIDIA GraspGen 3DGS (ICRA'26)</td><td class="best">74.1</td><td>38.9</td><td>22.2</td><td>20.0</td><td>33.3</td><td>28.6 / 28.6</td><td>71.1</td></tr>
+            <tr><td>Single-View RGB-D Antipodal</td><td>48.1</td><td>38.9</td><td>29.6</td><td>25.9</td><td>44.4</td><td>21.4 / 21.4</td><td class="best">17.9</td></tr>
+            <tr><td>24-View Open3D-PC + KNN Normals</td><td>57.4</td><td>40.7</td><td class="best">37.0</td><td class="best">33.3</td><td class="best">57.4</td><td>21.4 / 24.3</td><td>181.6</td></tr>
+            <tr class="ours-row"><td>Ours (SurfGrasp-GS v1.2 + L<sub>nrm</sub>)</td><td>53.7</td><td class="best">57.4</td><td>35.2</td><td>32.2</td><td>50.0</td><td class="best">42.9 / 37.1</td><td>26.8</td></tr>
           </tbody>
         </table>
       </div>
