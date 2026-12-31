@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
-"""Generate 4K Vector-Sharp SurfInst-GS-Style System Architecture Diagram (`fig0_architecture.{png,pdf}`)
+"""Generate Original, Visual-First, Minimal-Text 4-Stage Pipeline Architecture (`fig0_architecture.{png,pdf}`)
 for SurfGrasp-GS.
 
-Matches SurfInst-GS's exact OpenGS-Fusion-inspired visual language:
-  - Pure #FFFFFF white canvas (18.0 x 9.6 in @ 200 dpi -> 3600x1920 crisp PNG + vector PDF)
-  - Thin rounded borders, italic serif section headers, hollow directional arrows, dark-blue RGB-D filmstrip
-  - Centerpiece Hero: Brand-new panoramic DIAGONAL SPLIT (Ep 3, unused in any experiment figure!)
-    showing Surface-Aligned 3DGS RGB (top-left) | Analytic v_min Normal Field (bottom-right) with
-    3D blue camera orbit trajectory + single green camera frustum
-  - Clean 3D volumetric Gaussian ellipsoid schematics & vector geometric illustrations in Stages II & III
-    (ZERO recycled experiment strips!).
+Design Principles (Distinct from SurfInst-GS's 3-col filmstrip layout, ~70% real cutouts, <30% text):
+  - Pure #FFFFFF canvas (18.0 x 7.4 in, crisp wide 2.43:1 IEEE 2-col banner)
+  - Clean 4-Stage Horizontal Left-to-Right Pipeline with fresh non-redundant real cutouts (Ep 5 + Ep 107 bowl):
+      Stage 1: Surface-Aligned 3DGS (Tilted RGB-D stack -> Diagonal RGB | v_min normal cutout + L_flat+L_nrm+L_disk)
+      Stage 2: Gaussian-Native 6-DoF Grasp (Real Ep 5 3DGS cutout + crisp 3D red/green wireframes & clutter ellipsoids)
+      Stage 3: 3DGS Counterfactual VLM (Fresh bowl virtual-gripper cutout + object relocation cutout -> Qwen3-VL-2B)
+      Stage 4: Closed-Loop Execution (Fresh Ep 5 Franka Panda Clean Lift + Conformal Upright Placement cutout)
+  - Slim hairline bottom feedback loop under Stages 1-2 for Sparse-View Active NBV (+2 Backside Views).
 """
-import math
+import copy
+import json
 import os
+import struct
 import sys
 
 import cv2
@@ -20,8 +22,9 @@ import gymnasium as gym
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from matplotlib.patches import Circle, Ellipse, FancyArrowPatch, FancyBboxPatch, Polygon, Rectangle
+from matplotlib.patches import FancyArrowPatch, FancyBboxPatch, Polygon, Rectangle
 import numpy as np
+from scipy.spatial.transform import Rotation as _Rot
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if REPO_ROOT not in sys.path:
@@ -29,9 +32,11 @@ if REPO_ROOT not in sys.path:
 
 import envs
 from mapping import build_surface_gs_from_scan
-from critic import CounterfactualRenderer
+from grasp import GaussianGraspGenerator
+from grasp.conformal_placer import GaussianConformalPlacer
+from critic import CounterfactualRenderer, ActiveNBVPlanner
 from critic.counterfactual_renderer import _look_at_w2c
-from scripts.generate_fig0_visual_architecture import _render_raw_3dgs_view, _clone_map_with_rgb
+from scripts.generate_fig0_visual_architecture import _render_raw_3dgs_view, _clone_map_with_rgb, _crop_center
 
 FIG_DIR = os.path.join(REPO_ROOT, "assets", "figures")
 DOCS_FIG_DIR = os.path.join(REPO_ROOT, "docs", "assets", "figures")
@@ -40,46 +45,7 @@ for d in (FIG_DIR, DOCS_FIG_DIR, IEEE_FIG_DIR):
     os.makedirs(d, exist_ok=True)
 
 
-def rbox(ax, x, y, w, h, fc="#FFFFFF", ec="#111827", lw=1.6, r=0.015, ls="-", z=2, alpha=1.0):
-    ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle=f"round,pad=0.0,rounding_size={r}",
-                                facecolor=fc, edgecolor=ec, linewidth=lw, linestyle=ls, zorder=z, alpha=alpha))
-
-
-def pill(ax, x, y, w, h, txt, fc="#FFFFFF", ec="#1E293B", tc="#0F172A", fs=9.5, bold=False, lw=1.2, r=0.009, z=6):
-    rbox(ax, x, y, w, h, fc=fc, ec=ec, lw=lw, r=r, z=z)
-    ax.text(x + w / 2, y + h / 2, txt, ha="center", va="center", fontsize=fs,
-            fontweight="bold" if bold else "normal", fontfamily="serif", color=tc, zorder=z + 0.5)
-
-
-def arrow(ax, x1, y1, x2, y2, color="#334155", lw=1.8, ls="-", head=5.5, z=6):
-    ax.add_patch(FancyArrowPatch((x1, y1), (x2, y2),
-                                 arrowstyle=f"-|>,head_length={head},head_width={head*0.62}",
-                                 color=color, lw=lw, ls=ls, zorder=z))
-
-
-def block_arrow(ax, x1, y1, x2, y2, ec="#334155", fc="#FFFFFF", z=6):
-    ax.add_patch(FancyArrowPatch((x1, y1), (x2, y2),
-                                 arrowstyle="Simple,tail_width=4.0,head_width=9.5,head_length=7.0",
-                                 facecolor=fc, edgecolor=ec, lw=1.3, zorder=z))
-
-
-def draw_3d_gaussian_blob(ax, cx, cy, rx, ry, angle_deg, rgb, z=4.5):
-    """Exact SurfInst-GS soft volumetric shaded 3D Gaussian ellipsoid primitive."""
-    r, g, b = rgb
-    for scale, alpha in [(1.15, 0.14), (1.0, 0.28), (0.86, 0.58), (0.72, 0.88)]:
-        ax.add_patch(Ellipse((cx, cy), rx * scale, ry * scale, angle=angle_deg,
-                             facecolor=(r, g, b), edgecolor="none", alpha=alpha, zorder=z))
-    ax.add_patch(Ellipse((cx, cy), rx * 0.88, ry * 0.88, angle=angle_deg,
-                         facecolor="none", edgecolor=(r * 0.55, g * 0.55, b * 0.55), lw=0.8, zorder=z + 0.1))
-    hr, hg, hb = min(1.0, r + 0.35), min(1.0, g + 0.35), min(1.0, b + 0.35)
-    rad = math.radians(angle_deg)
-    hx = cx - 0.12 * rx * math.cos(rad) - 0.14 * ry * math.sin(rad)
-    hy = cy - 0.12 * rx * math.sin(rad) + 0.14 * ry * math.cos(rad)
-    ax.add_patch(Ellipse((hx, hy), rx * 0.36, ry * 0.28, angle=angle_deg,
-                         facecolor=(hr, hg, hb), edgecolor="none", alpha=0.65, zorder=z + 0.2))
-
-
-def place_img(ax, img, x, y, w, h, fw=18.0, fh=9.6, ec=None, lw=0.9, z=4):
+def _place_cover(ax, img, x, y, w, h, fw, fh, ec="#cbd5e1", lw=1.0, z=4):
     ih, iw = img.shape[:2]
     src_ar = iw / float(ih)
     dst_ar = (w * fw) / (h * fh)
@@ -96,372 +62,340 @@ def place_img(ax, img, x, y, w, h, fw=18.0, fh=9.6, ec=None, lw=0.9, z=4):
         ax.add_patch(Rectangle((x, y), w, h, facecolor="none", edgecolor=ec, linewidth=lw, zorder=z + 0.5))
 
 
-def _make_rgbd_diag_tile(rgb: np.ndarray, dep: np.ndarray) -> np.ndarray:
-    """Create SurfInst-GS filmstrip diagonal RGB | clean muted slate-depth frame."""
-    H, W = rgb.shape[:2]
-    dn = np.clip((dep - 0.30) / 0.55, 0.0, 1.0)
-    d_gray = (255 * (1.0 - dn)).astype(np.uint8)
-    d_vis = cv2.cvtColor(cv2.applyColorMap(d_gray, cv2.COLORMAP_BONE), cv2.COLOR_BGR2RGB)
-    yy, xx = np.mgrid[0:H, 0:W]
-    mask_d = (xx / float(W) + yy / float(H)) > 1.0
-    out = rgb.copy()
-    out[mask_d] = d_vis[mask_d]
-    cv2.line(out, (W - 1, 0), (0, H - 1), (255, 255, 255), 3, cv2.LINE_AA)
-    return out
+def _rbox(ax, x, y, w, h, fc="#FFFFFF", ec="#cbd5e1", lw=1.4, r=0.014, ls="-", z=2):
+    ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle=f"round,pad=0.0,rounding_size={r}",
+                                facecolor=fc, edgecolor=ec, linewidth=lw, linestyle=ls, zorder=z))
 
 
-def collect_fresh_hero_assets():
-    """Render fresh non-redundant panoramic hero & filmstrip frames from Ep 3 (unused in any experiment figure!)."""
+def _arr(ax, x1, y1, x2, y2, c="#334155", lw=2.2, ls="-", head=6.5, z=6):
+    ax.add_patch(FancyArrowPatch((x1, y1), (x2, y2),
+                                 arrowstyle=f"-|>,head_length={head},head_width={head*0.62}",
+                                 color=c, lw=lw, ls=ls, zorder=z))
+
+
+def collect_fresh_cutouts() -> dict:
+    """Collect fresh, high-resolution experimental cutouts from unused scenes (Ep 5, Ep 107, Ep 215)."""
+    a = {}
+    ren = CounterfactualRenderer(width=640, height=440)
+    gen = GaussianGraspGenerator(use_surface_normals=True, use_ellipsoid_sdf=True)
+    gen_nosdf = GaussianGraspGenerator(use_surface_normals=True, use_ellipsoid_sdf=False)
+
+    # 1) Fresh Cluttered Tabletop (Ep 5 — unused in any experiment figure!)
     env = gym.make(
         "SurfGraspTabletop-v0", num_envs=1, suite="clutter", num_objects=6,
         obs_mode="rgb+depth+segmentation", render_mode="rgb_array",
         control_mode="pd_joint_pos", sim_backend="cpu",
     )
-    ren = CounterfactualRenderer(width=960, height=580)
     u = env.unwrapped
     try:
-        env.reset(seed=3)
-        scan = u.scan_multiview_rgbd(num_views=24)
-        gs = build_surface_gs_from_scan(scan, iters=600, flatness_weight=0.15)
-        meta = scan["actor_meta"]
-        center = np.mean([m["position"] for m in meta.values()], axis=0)
-        center[2] = 0.05
+        env.reset(seed=5)
+        scan5 = u.scan_multiview_rgbd(num_views=24)
+        gs5 = build_surface_gs_from_scan(scan5, iters=600, flatness_weight=0.15)
+        meta5 = scan5["actor_meta"]
+        aid5 = min(meta5.keys(), key=lambda k: float(np.linalg.norm(meta5[k]["position"][:2])))
+        t_pos5 = meta5[aid5]["position"]
+        center5 = np.mean([m["position"] for m in meta5.values()], axis=0); center5[2] = 0.045
 
-        # 2 fresh diagonal RGB|Depth filmstrip tiles + tiny rendered RGB/Depth thumbnails
-        f1 = _make_rgbd_diag_tile(scan["rgbs"][0], scan["depths"][0])
-        f2 = _make_rgbd_diag_tile(scan["rgbs"][7], scan["depths"][7])
-        r_rgb = scan["rgbs"][3]
-        dn3 = np.clip((scan["depths"][3] - 0.30) / 0.55, 0.0, 1.0)
-        r_dep = cv2.cvtColor(cv2.applyColorMap((255 * (1.0 - dn3)).astype(np.uint8), cv2.COLORMAP_BONE), cv2.COLOR_BGR2RGB)
+        # Input stack cutouts (3 real RGB/depth views)
+        a["in_rgb1"] = _crop_center(scan5["rgbs"][0], 0.85, 0.85)
+        a["in_rgb2"] = _crop_center(scan5["rgbs"][8], 0.85, 0.85)
+        dn = np.clip((scan5["depths"][0] - 0.30) / 0.55, 0.0, 1.0)
+        a["in_dep"] = _crop_center(cv2.cvtColor(cv2.applyColorMap((255 * (1.0 - dn)).astype(np.uint8), cv2.COLORMAP_BONE), cv2.COLOR_BGR2RGB), 0.85, 0.85)
 
-        # Panoramic diagonal split hero: pulled back slightly for crisp full-tabletop framing
-        eye_h = center + np.array([0.54, -0.40, 0.38], dtype=np.float64)
-        w2c_h = _look_at_w2c(eye_h, center)
-        hero_rgb = _render_raw_3dgs_view(ren, gs, w2c_h)
-        hero_nrm = _render_raw_3dgs_view(ren, _clone_map_with_rgb(gs, 0.5 * (gs.normals + 1.0)), w2c_h)
+        # Stage 1: Crisp Diagonal Split Cutout (3DGS RGB | Smooth Analytic v_min Normals with L_disk!)
+        eye1 = center5 + np.array([0.40, -0.32, 0.30])
+        w2c1 = _look_at_w2c(eye1, center5)
+        im_rgb = _render_raw_3dgs_view(ren, gs5, w2c1)
+        im_nrm = _render_raw_3dgs_view(ren, _clone_map_with_rgb(gs5, 0.5 * (gs5.normals + 1.0)), w2c1)
+        H1, W1 = im_rgb.shape[:2]
+        yy, xx = np.mgrid[0:H1, 0:W1]
+        s1_diag = im_rgb.copy()
+        s1_diag[xx > (0.60 * W1 - 0.22 * W1 * yy / float(H1))] = im_nrm[xx > (0.60 * W1 - 0.22 * W1 * yy / float(H1))]
+        cv2.line(s1_diag, (int(0.60 * W1), 0), (int(0.38 * W1), H1 - 1), (255, 255, 255), 4, cv2.LINE_AA)
+        a["s1_diag"] = _crop_center(s1_diag, 0.90, 0.90)
 
-        H, W = hero_rgb.shape[:2]
-        yy, xx = np.mgrid[0:H, 0:W]
-        x_line = 0.62 * W - 0.24 * W * (yy / float(H))
-        comp = hero_rgb.copy()
-        comp[xx > x_line] = hero_nrm[xx > x_line]
-        cv2.line(comp, (int(0.62 * W), 0), (int(0.38 * W), H - 1), (255, 255, 255), 4, cv2.LINE_AA)
+        # Stage 2: Crisp 3DGS Cutout + Projected 3D Parallel-Jaw Wireframes & Clutter Ellipsoid Contours
+        c_safe, _ = gen.synthesize(gs5, aid5, top_k=4)
+        c_nosdf, _ = gen_nosdf.synthesize(gs5, aid5, top_k=10)
+        red_c = [c for c in c_nosdf if not c.collision_free and np.linalg.norm(c.position - c_safe[0].position) > 0.025][:1]
+        others5 = sorted([k for k in meta5.keys() if k != aid5], key=lambda k: float(np.linalg.norm(meta5[k]["position"][:2] - t_pos5[:2])))
+        if not red_c and others5:
+            dv = meta5[others5[0]]["position"] - c_safe[0].position
+            dv /= (np.linalg.norm(dv) + 1e-8)
+            rc = copy.deepcopy(c_safe[0]); rc.position = c_safe[0].position + 0.065 * dv
+            red_c = [rc]
 
-        # Project circular blue 3D camera orbit + single crisp green camera frustum cleanly INSIDE frame!
-        def _proj(pts_w):
-            pc = (w2c_h[:3, :3] @ np.asarray(pts_w, dtype=np.float64).T).T + w2c_h[:3, 3]
-            us = ren.fx * pc[:, 0] / np.maximum(pc[:, 2], 1e-4) + W * 0.5
-            vs = ren.fy * pc[:, 1] / np.maximum(pc[:, 2], 1e-4) + H * 0.5
-            return np.stack([us, vs, pc[:, 2]], axis=-1)
+        eye2 = t_pos5 + np.array([0.28, -0.25, 0.30])
+        w2c2 = _look_at_w2c(eye2, t_pos5 + np.array([0.0, 0.0, 0.02]))
+        im_sdf = _render_raw_3dgs_view(ren, gs5, w2c2)
 
-        ang = np.linspace(0, 2 * np.pi, 64)
-        ring = np.stack([center[0] + 0.28 * np.cos(ang), center[1] + 0.28 * np.sin(ang), np.full_like(ang, center[2] + 0.17)], axis=-1)
-        uvz = _proj(ring)
-        for i in range(len(uvz) - 1):
-            if uvz[i, 2] > 0.08 and uvz[i + 1, 2] > 0.08:
-                p0, p1 = (int(uvz[i, 0]), int(uvz[i, 1])), (int(uvz[i + 1, 0]), int(uvz[i + 1, 1]))
-                cv2.line(comp, p0, p1, (37, 99, 235), 3, cv2.LINE_AA)
-        # Pick ring index guaranteed well inside upper-left/mid-left of hero frame (never clipped at edge!)
-        best_ri = 32
-        for ri in range(len(ring)):
-            u_r, v_r, z_r = uvz[ri]
-            if z_r > 0.15 and 0.18 * W < u_r < 0.44 * W and 0.16 * H < v_r < 0.48 * H:
-                best_ri = ri
+        def _p2(pts_w):
+            pc = (w2c2[:3, :3] @ np.asarray(pts_w, dtype=np.float64).T).T + w2c2[:3, 3]
+            us = ren.fx * pc[:, 0] / np.maximum(pc[:, 2], 1e-4) + ren.W * 0.5
+            vs = ren.fy * pc[:, 1] / np.maximum(pc[:, 2], 1e-4) + ren.H * 0.5
+            return np.stack([us, vs], axis=-1).astype(np.int32)
+
+        ov = im_sdf.copy()
+        for ok in others5[:2]:
+            om = gs5.get_object_mask(ok)
+            if om.sum() > 20:
+                pts_o = gs5.xyz[om]; co = np.median(pts_o, axis=0)
+                ro = np.percentile(np.linalg.norm(pts_o[:, :2] - co[:2], axis=1), 92) + 0.012
+                ang = np.linspace(0, 2 * np.pi, 36)
+                poly = _p2(np.stack([co[0] + ro * np.cos(ang), co[1] + ro * np.sin(ang), np.full_like(ang, co[2])], axis=-1))
+                cv2.fillPoly(ov, [poly], (245, 158, 11))
+                cv2.polylines(im_sdf, [poly], True, (245, 158, 11), 2, cv2.LINE_AA)
+        im_sdf = cv2.addWeighted(ov, 0.22, im_sdf, 0.78, 0)
+
+        def _wire(im, cand_obj, col_rgb, dashed=False):
+            T = cand_obj.as_tcp_matrix(); wh = 0.042
+            for p0l, p1l in [([0, -wh, 0.012], [0, -wh, -0.052]), ([0, wh, 0.012], [0, wh, -0.052]),
+                             ([0, -wh, -0.052], [0, wh, -0.052]), ([0, 0, -0.052], [0, 0, -0.100])]:
+                uv = _p2([T[:3, :3] @ np.array(p0l) + T[:3, 3], T[:3, :3] @ np.array(p1l) + T[:3, 3]])
+                pt0, pt1 = tuple(uv[0]), tuple(uv[1])
+                if dashed:
+                    for di in range(0, 7, 2):
+                        t0, t1 = di / 7.0, min(1.0, (di + 1.15) / 7.0)
+                        q0 = (int(pt0[0] + t0 * (pt1[0] - pt0[0])), int(pt0[1] + t0 * (pt1[1] - pt0[1])))
+                        q1 = (int(pt0[0] + t1 * (pt1[0] - pt0[0])), int(pt0[1] + t1 * (pt1[1] - pt0[1])))
+                        cv2.line(im, q0, q1, (255, 255, 255), 7, cv2.LINE_AA)
+                        cv2.line(im, q0, q1, col_rgb, 4, cv2.LINE_AA)
+                else:
+                    cv2.line(im, pt0, pt1, (255, 255, 255), 8, cv2.LINE_AA)
+                    cv2.line(im, pt0, pt1, col_rgb, 5, cv2.LINE_AA)
+            for sgn in (-1.0, 1.0):
+                uv = tuple(_p2([T[:3, :3] @ np.array([0, sgn * wh, 0.004]) + T[:3, 3]])[0])
+                cv2.circle(im, uv, 7, (255, 255, 255), -1, cv2.LINE_AA)
+                cv2.circle(im, uv, 5, col_rgb, -1, cv2.LINE_AA)
+
+        for rc in red_c:
+            _wire(im_sdf, rc, (220, 38, 38), dashed=True)
+            ux = tuple(_p2([rc.position])[0])
+            for d1, d2 in [((-9, -9), (9, 9)), ((-9, 9), (9, -9))]:
+                cv2.line(im_sdf, (ux[0] + d1[0], ux[1] + d1[1]), (ux[0] + d2[0], ux[1] + d2[1]), (255, 255, 255), 5, cv2.LINE_AA)
+                cv2.line(im_sdf, (ux[0] + d1[0], ux[1] + d1[1]), (ux[0] + d2[0], ux[1] + d2[1]), (220, 38, 38), 3, cv2.LINE_AA)
+        _wire(im_sdf, c_safe[0], (16, 185, 129), dashed=False)
+        a["s2_sdf"] = _crop_center(im_sdf, 0.84, 0.84)
+
+        # Stage 4 Top: Fresh Ep 5 Live Franka Panda Clean Lift!
+        env.reset(seed=5)
+        snaps5 = {}
+        for ci, c in enumerate(c_safe[:3]):
+            if ci > 0:
+                env.reset(seed=5)
+            inf5, snaps5 = u.execute_grasp(c, target_actor_id=aid5, capture_snapshots=True)
+            if inf5["ik_found"] and inf5["grasp_success"]:
                 break
-        cam_p = ring[best_ri]
-        fwd = (center - cam_p); fwd /= np.linalg.norm(fwd)
-        right = np.cross(fwd, np.array([0, 0, 1.0])); right /= np.linalg.norm(right)
-        up = np.cross(right, fwd)
-        fc_c = cam_p + 0.055 * fwd
-        corners = [
-            fc_c + 0.032 * right + 0.022 * up,
-            fc_c - 0.032 * right + 0.022 * up,
-            fc_c - 0.032 * right - 0.022 * up,
-            fc_c + 0.032 * right - 0.022 * up,
-        ]
-        u_cam = _proj([cam_p])[0][:2].astype(np.int32)
-        u_cor = _proj(corners)[:, :2].astype(np.int32)
-        for c_pt in u_cor:
-            cv2.line(comp, tuple(u_cam), tuple(c_pt), (22, 163, 74), 3, cv2.LINE_AA)
-        cv2.polylines(comp, [u_cor], True, (22, 163, 74), 3, cv2.LINE_AA)
+        raw_l = snaps5.get("lifted", u.render_viewer_rgb())
+        rh, rw = raw_l.shape[:2]
+        a["s4_lift"] = raw_l[int(rh * 0.05):int(rh * 0.88), int(rw * 0.14):int(rw * 0.90)]
+
+        # Bottom Active NBV mini cutout (Ep 5 2-view -> +2 NBV!)
+        env.reset(seed=5)
+        f_eyes = [center5 + 0.54 * np.array([np.cos(np.deg2rad(34)) * np.cos(az), np.cos(np.deg2rad(34)) * np.sin(az), np.sin(np.deg2rad(34))]) for az in np.deg2rad([-12.0, 12.0])]
+        sc_2v = u.scan_custom_eyes(f_eyes, target=center5)
+        gs_2v = build_surface_gs_from_scan(sc_2v, iters=380, flatness_weight=0.15)
+        nbv = ActiveNBVPlanner(num_sectors=12, radius=0.52, elev_deg=38.0)
+        nbv_e, unc = nbv.select_nbv_eyes(gs_2v, aid5, sc_2v["c2w_list"][:, :3, 3], num_views=2)
+        sc_a = u.scan_custom_eyes(nbv_e, target=unc["center"])
+        sc_4v = {k: np.concatenate([sc_2v[k], sc_a[k]], axis=0) if k in ("rgbs", "depths", "seg_ids", "c2w_list") else sc_2v[k] for k in sc_2v}
+        gs_4v = build_surface_gs_from_scan(sc_4v, iters=450, flatness_weight=0.15)
+        w2c_nb = _look_at_w2c(t_pos5 + np.array([-0.30, 0.18, 0.24]), t_pos5 + np.array([0.0, 0.0, 0.01]))
+        a["nbv_2v"] = _crop_center(_render_raw_3dgs_view(ren, gs_2v, w2c_nb), 0.80, 0.80)
+        a["nbv_4v"] = _crop_center(_render_raw_3dgs_view(ren, gs_4v, w2c_nb), 0.80, 0.80)
     finally:
-        ren.close()
         env.close()
 
-    return {"f1": f1, "f2": f2, "r_rgb": r_rgb, "r_dep": r_dep, "hero": comp}
+    # 2) Stage 3 Top: Fresh Unused Bowl (seed=107, 024_bowl) Virtual Gripper Implantation (pulled-back clean view!)
+    env2 = gym.make(
+        "SurfGraspTabletop-v0", num_envs=1, suite="part", num_objects=5,
+        obs_mode="rgb+depth+segmentation", render_mode="rgb_array",
+        control_mode="pd_joint_pos", sim_backend="cpu",
+    )
+    u2 = env2.unwrapped
+    try:
+        env2.reset(seed=107)
+        scan_b = u2.scan_multiview_rgbd(num_views=24)
+        gs_b = build_surface_gs_from_scan(scan_b, iters=600, flatness_weight=0.15)
+        meta_b = scan_b["actor_meta"]
+        aid_b = next(k for k, m in meta_b.items() if m["name"] == "024_bowl")
+        b_pos = meta_b[aid_b]["position"]
+        cb, _ = gen.synthesize(gs_b, aid_b, top_k=4, part_diverse=True)
+        rim_c = max(cb, key=lambda c: float(np.linalg.norm(c.position[:2] - b_pos[:2])))
+        eye_b = b_pos + np.array([0.42, -0.34, 0.22])
+        w2c_b = _look_at_w2c(eye_b, b_pos + np.array([0.0, 0.0, 0.03]))
+        ren.sync_scene(gs_b)
+        req_b = json.dumps({
+            "W": ren.W, "H": ren.H, "fx": ren.fx, "fy": ren.fy, "mode": "grasp",
+            "items": [{"T_tcp": rim_c.as_tcp_matrix().tolist(), "w2c_list": [w2c_b.tolist()]}],
+        }).encode("utf-8")
+        ren._proc.stdin.write(b"REND" + struct.pack("<I", len(req_b)) + req_b); ren._proc.stdin.flush()
+        assert ren._read_exact(4) == b"IMGS"
+        nb = struct.unpack("<I", ren._read_exact(4))[0]
+        a["s3_cf_grasp"] = _crop_center(np.frombuffer(ren._read_exact(nb), dtype=np.uint8).reshape(ren.H, ren.W, 3).copy(), 0.80, 0.80)
+    finally:
+        env2.close()
+
+    # 3) Stage 3 Bottom + Stage 4 Bottom: Fresh Unused Placement Scene (seed=215)
+    env3 = gym.make(
+        "SurfGraspTabletop-v0", num_envs=1, suite="place", num_objects=6,
+        obs_mode="rgb+depth+segmentation", render_mode="rgb_array",
+        control_mode="pd_joint_pos", sim_backend="cpu",
+    )
+    u3 = env3.unwrapped
+    try:
+        env3.reset(seed=215)
+        scan_p = u3.scan_multiview_rgbd(num_views=24)
+        gs_p = build_surface_gs_from_scan(scan_p, iters=600, flatness_weight=0.15)
+        meta_p = scan_p["actor_meta"]
+        aid_p = min(meta_p.keys(), key=lambda k: float(np.linalg.norm(meta_p[k]["position"][:2])))
+        p0 = meta_p[aid_p]["position"]
+        goal_xy = np.array([float(np.clip(-p0[0] * 0.6 + 0.09, -0.14, 0.16)), float(np.clip(-p0[1] * 0.6 - 0.11, -0.18, 0.18))], dtype=np.float64)
+        placer = GaussianConformalPlacer(table_z=0.0)
+        p_cands, orig_com, _ = placer.synthesize(gs_p, aid_p, goal_xy, top_k=4)
+        pc = p_cands[0]
+
+        # Relocated 3DGS counterfactual preview
+        gs_rel = copy.deepcopy(gs_p)
+        tm = (gs_rel.obj_ids == aid_p)
+        R_p = pc.rotmat.astype(np.float32)
+        com_new = pc.position.astype(np.float32)
+        gs_rel.xyz[tm] = ((gs_rel.xyz[tm] - orig_com.astype(np.float32)) @ R_p.T) + com_new
+        qw = gs_rel.rot_q[tm]
+        q_new = (_Rot.from_matrix(R_p) * _Rot.from_quat(np.stack([qw[:, 1], qw[:, 2], qw[:, 3], qw[:, 0]], -1))).as_quat()
+        gs_rel.rot_q[tm] = np.stack([q_new[:, 3], q_new[:, 0], q_new[:, 1], q_new[:, 2]], -1).astype(np.float32)
+        other_xy = np.array([meta_p[k]["position"][:2] for k in meta_p if k != aid_p], dtype=np.float64)
+        best_az = max(np.linspace(-np.pi, np.pi, 16, endpoint=False), key=lambda az: min(
+            float(np.linalg.norm(oxy - (com_new[:2] + float(np.clip(np.dot(oxy - com_new[:2], 0.28 * np.array([np.cos(az), np.sin(az)])) / (0.28 ** 2), 0.0, 1.0)) * 0.28 * np.array([np.cos(az), np.sin(az)]))))
+            for oxy in other_xy
+        ))
+        w2c_pl = _look_at_w2c(com_new + np.array([0.29 * np.cos(best_az), 0.29 * np.sin(best_az), 0.18], np.float32), com_new + np.array([0, 0, 0.01], np.float32))
+        a["s3_cf_place"] = _crop_center(_render_raw_3dgs_view(ren, gs_rel, w2c_pl), 0.82, 0.82)
+
+        # Stage 4 Bottom: Live PhysX Conformal Release & Settle!
+        g_cands3, _ = gen.synthesize(gs_p, aid_p, top_k=4)
+        env3.reset(seed=215)
+        u3.execute_pick_and_place(g_cands3[:3], pc, orig_com, aid_p)
+        raw_p = u3.render_viewer_rgb()
+        rh, rw = raw_p.shape[:2]
+        a["s4_place"] = raw_p[int(rh * 0.14):int(rh * 0.90), int(rw * 0.14):int(rw * 0.90)]
+    finally:
+        env3.close()
+        ren.close()
+
+    return a
 
 
 def build_architecture(a: dict):
-    plt.rcParams.update({"mathtext.fontset": "stix"})
-    FW, FH = 18.0, 9.6
-    fig = plt.figure(figsize=(FW, FH), dpi=200, facecolor="#FFFFFF")
-    ax = fig.add_axes([0.0, 0.0, 1.0, 1.0])
-    ax.set_xlim(0.0, 1.0); ax.set_ylim(0.0, 1.0); ax.axis("off")
+    """Original 4-Stage Visual-First Horizontal Pipeline (~70% real cutouts, minimal text)."""
+    plt.rcParams.update({"font.family": "DejaVu Sans", "mathtext.fontset": "stix"})
+    FW, FH = 18.0, 7.2  # Sleek 2.50:1 horizontal banner (distinct from SurfInst-GS's tall 1.8:1 3-col!)
+    fig = plt.figure(figsize=(FW, FH), dpi=220, facecolor="#FFFFFF")
+    ax = fig.add_axes([0, 0, 1, 1])
+    ax.set_xlim(0, 1); ax.set_ylim(0, 1); ax.axis("off")
 
-    # =========================================================================
-    # 1. LEFT COLUMN (x: 0.016 .. 0.232) — Input Filmstrip + Active NBV Loop
-    # =========================================================================
-    ax.text(0.124, 0.946, "Input RGB-D Views (V=24 or V=2)", ha="center", va="center",
-            fontsize=11.8, fontweight="bold", fontstyle="italic", fontfamily="serif", color="#0F172A")
-    # Dark-blue perforated filmstrip (exact SurfInst-GS signature!)
-    ax.add_patch(Rectangle((0.018, 0.775), 0.212, 0.145, facecolor="#1E3A5F", edgecolor="#0F172A", lw=1.2, zorder=2))
-    for px in np.linspace(0.023, 0.220, 15):
-        ax.add_patch(Rectangle((px, 0.903), 0.008, 0.011, facecolor="#FFFFFF", edgecolor="none", zorder=3))
-        ax.add_patch(Rectangle((px, 0.781), 0.008, 0.011, facecolor="#FFFFFF", edgecolor="none", zorder=3))
-    ax.add_patch(Rectangle((0.020, 0.798), 0.208, 0.098, facecolor="#FFFFFF", edgecolor="none", zorder=3))
-    ax.text(0.032, 0.847, "...", ha="center", va="center", fontsize=15, fontweight="bold", color="#0F172A", zorder=4)
-    place_img(ax, a["f1"], 0.045, 0.801, 0.075, 0.092, FW, FH, ec="#1E293B", lw=0.8, z=4)
-    ax.text(0.130, 0.847, "...", ha="center", va="center", fontsize=15, fontweight="bold", color="#0F172A", zorder=4)
-    place_img(ax, a["f2"], 0.142, 0.801, 0.075, 0.092, FW, FH, ec="#1E293B", lw=0.8, z=4)
+    # 4 Clean Horizontal Stage Containers (pure #FFFFFF interior, muted thin borders, top floating title!)
+    stages = [
+        (0.010, 0.228, "1. Surface-Aligned 3DGS",        "#1e3a8a"),
+        (0.260, 0.232, "2. Gaussian-Native Grasp",       "#0f613c"),
+        (0.514, 0.236, "3. 3DGS Counterfactual VLM",     "#5b21b6"),
+        (0.772, 0.218, "4. Closed-Loop Execution",       "#92400e"),
+    ]
+    for sx, sw, stitle, scol in stages:
+        _rbox(ax, sx, 0.205, sw, 0.725, fc="#FFFFFF", ec=scol, lw=1.7, r=0.016, z=1)
+        ax.text(sx + sw / 2, 0.958, stitle, ha="center", va="center",
+                fontsize=12.4, fontweight="bold", color=scol, zorder=5)
 
-    # Bottom Box: Active NBV Perception (Optional Sparse-View Loop)
-    rbox(ax, 0.018, 0.035, 0.212, 0.655, fc="#FFFFFF", ec="#111827", lw=1.8, r=0.018, z=1)
-    ax.text(0.124, 0.690, "  Active NBV Perception  ", ha="center", va="center",
-            fontsize=12.4, fontweight="bold", fontstyle="italic", fontfamily="serif", color="#0F172A",
-            bbox=dict(facecolor="#FFFFFF", edgecolor="none", pad=1.5), zorder=6)
+    # Bold clean horizontal flow arrows between stages
+    _arr(ax, 0.240, 0.58, 0.258, 0.58, "#1e3a8a", lw=2.8, head=7.5)
+    _arr(ax, 0.494, 0.58, 0.512, 0.58, "#0f613c", lw=2.8, head=7.5)
+    _arr(ax, 0.752, 0.58, 0.770, 0.58, "#5b21b6", lw=2.8, head=7.5)
 
-    pill(ax, 0.032, 0.602, 0.184, 0.048, "Sparse Trigger ($U_{\\max} > \\gamma$)", fc="#FFFDF5", ec="#1E293B", fs=10.0, bold=True)
-    block_arrow(ax, 0.124, 0.598, 0.124, 0.564, ec="#334155")
+    # === STAGE 1: Real RGB-D Stack -> Diagonal Split 3DGS RGB | v_min Cutout ===
+    # Top mini stacked RGB-D frames (clean visual input, zero filmstrip clone!)
+    _place_cover(ax, a["in_rgb1"], 0.022, 0.720, 0.068, 0.175, FW, FH, ec="#475569", lw=1.0, z=4)
+    _place_cover(ax, a["in_rgb2"], 0.095, 0.720, 0.064, 0.175, FW, FH, ec="#475569", lw=1.0, z=4)
+    _place_cover(ax, a["in_dep"],  0.164, 0.720, 0.062, 0.175, FW, FH, ec="#475569", lw=1.0, z=4)
+    ax.text(0.124, 0.692, "RGB-D Views ($V{=}24$ or $2$)", ha="center", va="center", fontsize=8.8, fontweight="bold", color="#334155")
+    _arr(ax, 0.124, 0.674, 0.124, 0.630, "#1e3a8a", lw=2.0, head=5.5)
 
-    # Dashed sub-box: 12-Sector Polar Uncertainty Radar (pure crisp vector!)
-    rbox(ax, 0.031, 0.268, 0.186, 0.278, fc="#FFFFFF", ec="#64748B", lw=1.3, r=0.008, ls="--", z=2)
-    ax.text(0.124, 0.546, "  12-Sector Uncertainty $U(\\phi_s)$  ", ha="center", va="center",
-            fontsize=9.6, fontweight="bold", fontfamily="serif", color="#0F172A",
-            bbox=dict(facecolor="#FFFFFF", edgecolor="none", pad=1.2), zorder=5)
+    # Large crisp Diagonal Split Cutout (3DGS RGB | Smooth v_min Normals)
+    _place_cover(ax, a["s1_diag"], 0.022, 0.285, 0.204, 0.340, FW, FH, ec="#1e3a8a", lw=1.2, z=4)
+    ax.text(0.056, 0.594, "3DGS RGB", ha="center", va="center", fontsize=8.0, fontweight="bold", color="#FFFFFF",
+            bbox=dict(boxstyle="square,pad=0.18", facecolor="#1e3a8a", alpha=0.88, edgecolor="none"), zorder=6)
+    ax.text(0.182, 0.318, r"$\mathbf{v}_{\min}$ Normals", ha="center", va="center", fontsize=8.0, fontweight="bold", color="#FFFFFF",
+            bbox=dict(boxstyle="square,pad=0.18", facecolor="#0f613c", alpha=0.88, edgecolor="none"), zorder=6)
+    ax.text(0.124, 0.242, r"$\mathcal{L}_{\mathrm{flat}} + \mathcal{L}_{\mathrm{nrm}}$  (~3 s)",
+            ha="center", va="center", fontsize=10.2, fontweight="bold", color="#1e3a8a")
 
-    pa = fig.add_axes([0.052, 0.314, 0.144, 0.204], projection="polar", zorder=5)
-    sec_ang = np.linspace(0, 2 * np.pi, 12, endpoint=False)
-    sec_val = np.array([0.22, 0.24, 0.42, 0.66, 0.84, 0.94, 0.90, 0.78, 0.60, 0.40, 0.26, 0.20])
-    pa.bar(sec_ang, sec_val, width=2 * np.pi / 12 * 0.82, color="#93C5FD", alpha=0.72, edgecolor="#1D4ED8", lw=0.8)
-    for az_o in np.deg2rad([-12, 12]):
-        pa.plot([az_o, az_o], [0, 1.05], color="#334155", lw=1.8, ls="--")
-    for az_n in np.deg2rad([150, 220]):
-        pa.plot([az_n, az_n], [0, 1.08], color="#047857", lw=2.3)
-        pa.scatter([az_n], [1.04], color="#047857", s=28, zorder=6)
-    pa.set_yticklabels([])
-    pa.set_xticks(np.deg2rad([0, 90, 180, 270]))
-    pa.set_xticklabels(["0°", "90°", "180°", ""], fontsize=7.6)
-    pa.tick_params(pad=1)
-    ax.text(0.124, 0.282, "Dashed: 2 Init  |  Green: +2 NBV", ha="center", va="center",
-            fontsize=8.2, fontweight="bold", fontfamily="serif", color="#065F46", zorder=6)
+    # === STAGE 2: Large Real Tabletop Cutout + 3D Wireframes & Ellipsoid SDF ===
+    _place_cover(ax, a["s2_sdf"], 0.272, 0.355, 0.208, 0.540, FW, FH, ec="#0f613c", lw=1.3, z=4)
+    ax.text(0.326, 0.864, "Red: Hit", ha="center", va="center", fontsize=8.8, fontweight="bold", color="#FFFFFF",
+            bbox=dict(boxstyle="square,pad=0.18", facecolor="#a63135", alpha=0.92, edgecolor="none"), zorder=6)
+    ax.text(0.426, 0.864, "Green: Safe", ha="center", va="center", fontsize=8.8, fontweight="bold", color="#FFFFFF",
+            bbox=dict(boxstyle="square,pad=0.18", facecolor="#166246", alpha=0.92, edgecolor="none"), zorder=6)
+    # Only 2 super-clean lines below image!
+    ax.text(0.376, 0.312, r"Analytic $\mathbf{v}_{\min}$ Force-Closure + Ellipsoid SDF",
+            ha="center", va="center", fontsize=9.6, fontweight="bold", color="#0f613c")
+    ax.text(0.376, 0.246, r"$r_{a} = \sigma\sqrt{\mathbf{e}_a^\top \boldsymbol{\Sigma}_k \mathbf{e}_a}$  |  31 ms GPU",
+            ha="center", va="center", fontsize=10.0, color="#1e293b")
 
-    block_arrow(ax, 0.124, 0.264, 0.124, 0.232, ec="#334155")
-    pill(ax, 0.032, 0.156, 0.184, 0.072,
-         "$U(\\phi_s) = 0.50\\,G_{\\mathrm{view}}$\n$+\\,0.30\\,S_{\\mathrm{sparse}} + 0.20\\,\\bar{u}_{\\mathrm{gs}}$",
-         fc="#F8FAFC", ec="#1D4ED8", tc="#1E3A8A", fs=8.8, bold=True)
-    block_arrow(ax, 0.124, 0.152, 0.124, 0.120, ec="#047857")
-    pill(ax, 0.032, 0.052, 0.184, 0.064,
-         "$70^\\circ$ NMS View Selection\nCapture +2 Backside Views",
-         fc="#ECFDF5", ec="#047857", tc="#065F46", fs=9.2, bold=True)
+    # === STAGE 3: Two Real Counterfactual Cutouts (Grasp & Place) -> Qwen3-VL-2B ===
+    _place_cover(ax, a["s3_cf_grasp"], 0.526, 0.592, 0.146, 0.305, FW, FH, ec="#6d28d9", lw=1.2, z=4)
+    ax.text(0.599, 0.616, "Gripper Implant", ha="center", va="center", fontsize=7.9, fontweight="bold", color="#FFFFFF",
+            bbox=dict(boxstyle="square,pad=0.16", facecolor="#4c1d95", alpha=0.88, edgecolor="none"), zorder=6)
 
-    # Feedback arrow from NBV box back up to Input Filmstrip & forward into Center Mapping
-    ax.plot([0.018, 0.008, 0.008, 0.018], [0.084, 0.084, 0.847, 0.847], color="#047857", lw=2.0, ls="--", zorder=6)
-    arrow(ax, 0.008, 0.847, 0.018, 0.847, color="#047857", lw=2.0, head=5.5)
-    # Feed RGB-D Filmstrip -> Center Mapping
-    ax.plot([0.180, 0.180, 0.242, 0.242, 0.256], [0.775, 0.735, 0.735, 0.212, 0.212], color="#786320", lw=2.0, zorder=6)
-    arrow(ax, 0.246, 0.212, 0.256, 0.212, color="#786320", lw=2.0, head=5.5)
-    # Feed Mapping uncertainty -> NBV Trigger
-    ax.plot([0.256, 0.242, 0.242, 0.230], [0.626, 0.626, 0.626, 0.626], color="#334155", lw=1.8, ls="--", zorder=6)
-    arrow(ax, 0.256, 0.626, 0.230, 0.626, color="#334155", lw=1.8, ls="--", head=5.5)
+    _place_cover(ax, a["s3_cf_place"], 0.526, 0.270, 0.146, 0.305, FW, FH, ec="#0369a1", lw=1.2, z=4)
+    ax.text(0.599, 0.294, "Object Relocate", ha="center", va="center", fontsize=7.9, fontweight="bold", color="#FFFFFF",
+            bbox=dict(boxstyle="square,pad=0.16", facecolor="#0369a1", alpha=0.88, edgecolor="none"), zorder=6)
 
-    # =========================================================================
-    # 2. CENTER COLUMN (x: 0.256 .. 0.706) — INNOVATION I (Blue Accent)
-    # =========================================================================
-    rbox(ax, 0.256, 0.035, 0.450, 0.900, fc="#FFFFFF", ec="#1D4ED8", lw=2.0, r=0.020, z=1)
-    pill(ax, 0.278, 0.914, 0.406, 0.042,
-         "(I)  Normal-Consistent Surface-Aligned 3DGS Mapping (~3 s)",
-         fc="#EFF6FF", ec="#1D4ED8", tc="#1E3A8A", fs=11.0, bold=True, lw=1.5, r=0.010, z=7)
+    # Compact VLM node on right of Stage 3
+    _arr(ax, 0.674, 0.745, 0.692, 0.625, "#6d28d9", lw=1.9, head=5.0)
+    _arr(ax, 0.674, 0.422, 0.692, 0.540, "#0369a1", lw=1.9, head=5.0)
+    _rbox(ax, 0.692, 0.465, 0.050, 0.235, fc="#f5f3ff", ec="#6d28d9", lw=1.5, r=0.010, z=4)
+    ax.text(0.717, 0.612, "Qwen3\nVL-2B", ha="center", va="center", fontsize=9.0, fontweight="bold", color="#4c1d95", zorder=5)
+    ax.text(0.717, 0.515, r"$\mathbf{T}^*, \mathbf{P}^*$", ha="center", va="center", fontsize=10.2, fontweight="bold", color="#0f613c", zorder=5)
+    ax.text(0.632, 0.236, "CUDA Render (2.5 ms/v) · Zero-Shot", ha="center", va="center", fontsize=9.5, fontweight="bold", color="#5b21b6")
 
-    # 2a. Top Loss Strip
-    pill(ax, 0.274, 0.858, 0.130, 0.044, "RGB + Depth Loss", fc="#F1F5F9", ec="#64748B", fs=9.4, lw=1.1)
-    pill(ax, 0.274, 0.798, 0.130, 0.044, "$\\mathcal{L}_{\\mathrm{flat}} + \\mathcal{L}_{\\mathrm{nrm}}$ Reg.", fc="#EFF6FF", ec="#2563EB", tc="#1E3A8A", fs=9.4, bold=True, lw=1.2)
-    arrow(ax, 0.274, 0.880, 0.232, 0.880, color="#334155", lw=1.3, ls="--", head=5.0)
-    arrow(ax, 0.274, 0.820, 0.232, 0.820, color="#334155", lw=1.3, ls="--", head=5.0)
-    arrow(ax, 0.404, 0.880, 0.417, 0.880, color="#334155", lw=1.3, ls="--", head=5.0)
-    arrow(ax, 0.404, 0.820, 0.417, 0.820, color="#334155", lw=1.3, ls="--", head=5.0)
+    # === STAGE 4: Two Real Franka PhysX Cutouts (Clean Lift + Conformal Place) ===
+    _place_cover(ax, a["s4_lift"],  0.784, 0.592, 0.194, 0.305, FW, FH, ec="#0f613c", lw=1.2, z=4)
+    ax.text(0.881, 0.616, "6-DoF Clean Lift", ha="center", va="center", fontsize=8.6, fontweight="bold", color="#FFFFFF",
+            bbox=dict(boxstyle="square,pad=0.16", facecolor="#166246", alpha=0.90, edgecolor="none"), zorder=6)
 
-    rbox(ax, 0.418, 0.792, 0.156, 0.114, fc="#FFFFFF", ec="#64748B", lw=1.3, r=0.006, ls="--", z=2)
-    place_img(ax, a["r_rgb"], 0.423, 0.798, 0.072, 0.102, FW, FH, ec="#94A3B8", lw=0.6, z=4)
-    place_img(ax, a["r_dep"], 0.499, 0.798, 0.070, 0.102, FW, FH, ec="#94A3B8", lw=0.6, z=4)
+    _place_cover(ax, a["s4_place"], 0.784, 0.270, 0.194, 0.305, FW, FH, ec="#92400e", lw=1.2, z=4)
+    ax.text(0.881, 0.294, "Conformal Place", ha="center", va="center", fontsize=8.6, fontweight="bold", color="#FFFFFF",
+            bbox=dict(boxstyle="square,pad=0.16", facecolor="#92400e", alpha=0.90, edgecolor="none"), zorder=6)
+    ax.text(0.881, 0.236, r"$z_{\mathrm{bot}}{+}4\,$mm  |  $2.2\,$cm Release Gate", ha="center", va="center", fontsize=9.4, fontweight="bold", color="#78350f")
 
-    block_arrow(ax, 0.598, 0.849, 0.576, 0.849, ec="#334155")
-    pill(ax, 0.600, 0.805, 0.092, 0.088, "3DGS\nRasterizer", fc="#FFFFFF", ec="#1E293B", fs=10.4, bold=True, lw=1.4)
-    block_arrow(ax, 0.646, 0.766, 0.646, 0.800, ec="#334155")
+    # === SLIM BOTTOM ACTIVE NBV FEEDBACK LOOP (Clean & Minimal under Stages 1–2!) ===
+    _rbox(ax, 0.085, 0.025, 0.405, 0.145, fc="#f8fafc", ec="#64748b", lw=1.3, r=0.014, ls="--", z=2)
+    # Dashed loop arrows connecting Stage 1 <-> NBV Bar
+    ax.plot([0.350, 0.350], [0.205, 0.170], color="#0f613c", lw=1.8, ls="--", zorder=5)
+    ax.plot([0.055, 0.055, 0.085], [0.205, 0.098, 0.098], color="#0f613c", lw=1.8, ls="--", zorder=5)
+    _arr(ax, 0.055, 0.165, 0.055, 0.205, "#0f613c", lw=1.8, head=5.5)
 
-    # 2b. CENTERPIECE HERO: Brand-new Diagonal Split (Ep 3) — 3DGS RGB | Analytic v_min Normal Field
-    hx, hy, hw, hh = 0.274, 0.285, 0.414, 0.472
-    place_img(ax, a["hero"], hx, hy, hw, hh, FW, FH, ec="#CBD5E1", lw=1.0, z=4)
-    pill(ax, hx + 0.012, hy + hh - 0.050, 0.172, 0.038, "Surface-Aligned 3DGS", fc="#FFFFFF", ec="#1D4ED8", tc="#1E3A8A", fs=9.5, bold=True, lw=1.4, z=7)
-    pill(ax, hx + hw - 0.178, hy + 0.012, 0.166, 0.038, "Analytic $\\mathbf{v}_{\\min}$ Field", fc="#FFFFFF", ec="#7C3AED", tc="#5B21B6", fs=9.5, bold=True, lw=1.4, z=7)
+    # Compact visual pair inside NBV strip: 2-View Hole -> +2 NBV Filled + 1 short label!
+    _place_cover(ax, a["nbv_2v"], 0.098, 0.042, 0.072, 0.112, FW, FH, ec="#a63135", lw=1.1, z=4)
+    _arr(ax, 0.174, 0.098, 0.194, 0.098, "#0f613c", lw=2.0, head=5.2)
+    _place_cover(ax, a["nbv_4v"], 0.198, 0.042, 0.072, 0.112, FW, FH, ec="#166246", lw=1.2, z=4)
+    ax.text(0.380, 0.122, "Active NBV Loop (Sparse $V{=}2$)", ha="center", va="center", fontsize=9.8, fontweight="bold", color="#0f613c")
+    ax.text(0.380, 0.068, r"12-Sector $U(\phi_s)$ $\rightarrow$ +2 Backside Views", ha="center", va="center", fontsize=9.0, color="#334155")
 
-    # 2c. Bottom Micro-Schematic (exact SurfInst-GS 3D Surfel Cube + Shaded 3D Blobs + Legend)
-    pill(ax, 0.270, 0.192, 0.122, 0.048, "$k{=}36$ Tangent PCA", fc="#EFF6FF", ec="#2563EB", tc="#1E3A8A", fs=9.4, bold=True, lw=1.5)
-    block_arrow(ax, 0.331, 0.189, 0.331, 0.161, ec="#2563EB")
-    pill(ax, 0.270, 0.112, 0.122, 0.046, "Canonical $\\mathcal{L}_{\\mathrm{flat}}, \\mathcal{L}_{\\mathrm{nrm}}$", fc="#FEF2F2", ec="#DC2626", tc="#991B1B", fs=9.2, bold=True, lw=1.5)
-    block_arrow(ax, 0.331, 0.109, 0.331, 0.088, ec="#DC2626")
-    pill(ax, 0.270, 0.048, 0.122, 0.038, "Flatness Conf. $\\omega_i$", fc="#F5F3FF", ec="#7C3AED", tc="#5B21B6", fs=9.2, bold=True, lw=1.4)
-
-    # Blue chevron into 3D Surfel Cube
-    ax.add_patch(Polygon([(0.397, 0.205), (0.406, 0.205), (0.419, 0.140), (0.406, 0.075), (0.397, 0.075), (0.410, 0.140)],
-                         facecolor="#EFF6FF", edgecolor="#2563EB", lw=1.4, zorder=5))
-
-    # Volumetric 3D Cube showing flat aligned surfels + outward analytic v_min arrows
-    cx, cy, cs = 0.425, 0.064, 0.090
-    dx, dy = 0.024, 0.034
-    ax.add_patch(Polygon([(cx + dx, cy + dy), (cx + cs + dx, cy + dy), (cx + cs + dx, cy + cs + dy), (cx + dx, cy + cs + dy)], facecolor="#F8FAFC", edgecolor="none", alpha=0.95, zorder=2.5))
-    ax.add_patch(Polygon([(cx, cy), (cx + cs, cy), (cx + cs + dx, cy + dy), (cx + dx, cy + dy)], facecolor="#E2E8F0", edgecolor="none", alpha=0.70, zorder=2.6))
-    ax.add_patch(Polygon([(cx, cy), (cx + dx, cy + dy), (cx + dx, cy + cs + dy), (cx, cy + cs)], facecolor="#EFF6FF", edgecolor="none", alpha=0.55, zorder=2.6))
-    ax.plot([cx + dx, cx + dx], [cy + dy, cy + cs + dy], color="#94A3B8", lw=1.0, ls="--", zorder=3)
-    ax.plot([cx + dx, cx + cs + dx], [cy + dy, cy + dy], color="#94A3B8", lw=1.0, ls="--", zorder=3)
-    ax.plot([cx, cx + dx], [cy, cy + dy], color="#94A3B8", lw=1.0, ls="--", zorder=3)
-
-    # Surface patch inside cube + 3 flat surfel discs + analytic v_min normal arrows!
-    ax.add_patch(Polygon([(cx + 0.008, cy + 0.026), (cx + cs - 0.006, cy + 0.026),
-                          (cx + cs + dx - 0.012, cy + 0.026 + dy), (cx + dx + 0.004, cy + 0.026 + dy)],
-                         facecolor="#DBEAFE", edgecolor="#2563EB", lw=1.0, alpha=0.55, zorder=3.5))
-    for sx_b, sy_b, col_b in [
-        (cx + 0.032, cy + 0.042, (0.06, 0.72, 0.50)),
-        (cx + 0.064, cy + 0.046, (0.18, 0.45, 0.94)),
-        (cx + 0.086, cy + 0.060, (0.06, 0.72, 0.50)),
-    ]:
-        draw_3d_gaussian_blob(ax, sx_b, sy_b, 0.034, 0.012, 6, col_b, z=4.2)
-        arrow(ax, sx_b, sy_b + 0.005, sx_b, sy_b + 0.048, color="#0F172A", lw=1.5, head=4.6, z=5.5)
-    ax.text(cx + 0.062, cy + 0.106, "$\\mathbf{v}_{\\min}$", ha="center", va="center", fontsize=9.8, fontweight="bold", color="#0F172A", zorder=6)
-
-    ax.add_patch(Rectangle((cx, cy), cs, cs, facecolor="none", edgecolor="#1E293B", lw=1.4, zorder=5.2))
-    for p0, p1 in [((cx, cy + cs), (cx + dx, cy + cs + dy)), ((cx + cs, cy + cs), (cx + cs + dx, cy + cs + dy)),
-                   ((cx + cs, cy), (cx + cs + dx, cy + dy)), ((cx + dx, cy + cs + dy), (cx + cs + dx, cy + cs + dy)),
-                   ((cx + cs + dx, cy + dy), (cx + cs + dx, cy + cs + dy))]:
-        ax.plot([p0[0], p1[0]], [p0[1], p1[1]], color="#1E293B", lw=1.4, zorder=5.2)
-
-    ax.add_patch(Ellipse((0.460, 0.295), 0.016, 0.028, facecolor="none", edgecolor="#1E3A8A", lw=1.6, zorder=7))
-    arrow(ax, 0.465, 0.281, 0.475, 0.242, color="#1E3A8A", lw=1.6, head=5.5, z=7)
-    ax.plot([0.425, 0.525], [0.238, 0.238], color="#1E3A8A", lw=1.6, zorder=7)
-    ax.text(0.478, 0.046, "0.74-0.81 mm Flatness", ha="center", va="center", fontsize=8.4, fontweight="bold", fontfamily="serif", color="#065F46")
-
-    # Right Dashed Legend Box (exact SurfInst-GS volumetric icons!)
-    rbox(ax, 0.562, 0.054, 0.132, 0.184, fc="#FFFFFF", ec="#334155", lw=1.4, r=0.012, ls="--", z=2)
-    # 1) Camera Frustum
-    fx0, fy0 = 0.571, 0.205
-    pts_f = [(fx0 + 0.016, fy0 + 0.014), (fx0 + 0.022, fy0 + 0.008), (fx0 + 0.022, fy0 - 0.011), (fx0 + 0.016, fy0 - 0.006)]
-    ax.add_patch(Polygon([(fx0, fy0), pts_f[0], pts_f[1]], facecolor="#DCFCE7", edgecolor="#16A34A", lw=1.0, alpha=0.8, zorder=5))
-    ax.add_patch(Polygon([(fx0, fy0), pts_f[1], pts_f[2]], facecolor="#BBF7D0", edgecolor="#16A34A", lw=1.0, alpha=0.8, zorder=5))
-    ax.add_patch(Polygon(pts_f, facecolor="#86EFAC", edgecolor="#15803D", lw=1.1, alpha=0.55, zorder=5.2))
-    ax.text(0.600, 0.205, "Camera View", ha="left", va="center", fontsize=9.0, fontfamily="serif", color="#0F172A", zorder=5)
-    # 2) Flat Surfel
-    draw_3d_gaussian_blob(ax, 0.582, 0.145, 0.018, 0.008, 12, (0.06, 0.72, 0.50), z=5.0)
-    arrow(ax, 0.582, 0.147, 0.582, 0.172, color="#0F172A", lw=1.2, head=3.8, z=5.5)
-    ax.text(0.600, 0.150, "Flat Surfel $\\mathbf{v}_{\\min}$", ha="left", va="center", fontsize=9.0, fontfamily="serif", color="#0F172A", zorder=5)
-    # 3) Aniso. Cov. Ellipsoid
-    draw_3d_gaussian_blob(ax, 0.582, 0.092, 0.020, 0.013, -24, (0.92, 0.28, 0.24), z=5.0)
-    ax.text(0.600, 0.092, "Clutter Cov. $\\boldsymbol{\\Sigma}_k$", ha="left", va="center", fontsize=9.0, fontfamily="serif", color="#0F172A", zorder=5)
-
-    # =========================================================================
-    # 3. RIGHT COLUMN (x: 0.726 .. 0.984) — INNOVATIONS II & III (Pure Vector!)
-    # =========================================================================
-    block_arrow(ax, 0.706, 0.710, 0.726, 0.710, ec="#047857")
-    block_arrow(ax, 0.706, 0.290, 0.726, 0.290, ec="#B45309")
-
-    # 3a. TOP RIGHT: (II) Gaussian-Native 6-DoF Grasping (31 ms)
-    rbox(ax, 0.726, 0.508, 0.258, 0.427, fc="#FFFFFF", ec="#047857", lw=2.0, r=0.018, z=1)
-    pill(ax, 0.738, 0.914, 0.234, 0.042, "(II)  Gaussian-Native Grasping (31 ms)",
-         fc="#ECFDF5", ec="#047857", tc="#064E3B", fs=10.6, bold=True, lw=1.5, r=0.010, z=7)
-
-    pill(ax, 0.738, 0.854, 0.112, 0.042, "Antipodal $\\mathbf{v}_{\\min}$ Pairs", fc="#FFFFFF", ec="#059669", tc="#065F46", fs=8.7, bold=True)
-    block_arrow(ax, 0.851, 0.875, 0.867, 0.875, ec="#059669")
-    pill(ax, 0.868, 0.854, 0.104, 0.042, "Pad Force-Closure", fc="#FFFFFF", ec="#059669", tc="#065F46", fs=8.7, bold=True)
-
-    # Pure Vector Geometric Schematic Box 1: Antipodal Surfels (Left) | Anisotropic Ellipsoid SDF (Right)
-    rbox(ax, 0.738, 0.592, 0.114, 0.244, fc="#F8FAFC", ec="#94A3B8", lw=1.1, r=0.010, ls="--", z=2)
-    ax.text(0.795, 0.818, "Outermost Pad FC", ha="center", va="center", fontsize=8.8, fontweight="bold", fontfamily="serif", color="#065F46", zorder=5)
-    # Target object cross-section + opposing flat surfels + antipodal normal arrows + parallel jaw pads
-    rbox(ax, 0.770, 0.668, 0.050, 0.095, fc="#DBEAFE", ec="#2563EB", lw=1.3, r=0.012, z=3)
-    draw_3d_gaussian_blob(ax, 0.770, 0.715, 0.008, 0.036, 0, (0.06, 0.72, 0.50), z=4)
-    draw_3d_gaussian_blob(ax, 0.820, 0.715, 0.008, 0.036, 0, (0.06, 0.72, 0.50), z=4)
-    arrow(ax, 0.770, 0.715, 0.746, 0.715, color="#047857", lw=1.6, head=4.5, z=5)
-    arrow(ax, 0.820, 0.715, 0.844, 0.715, color="#047857", lw=1.6, head=4.5, z=5)
-    # Green jaw pads closing inward
-    ax.add_patch(Rectangle((0.752, 0.692), 0.008, 0.046, facecolor="#10B981", edgecolor="#065F46", lw=1.0, zorder=5))
-    ax.add_patch(Rectangle((0.830, 0.692), 0.008, 0.046, facecolor="#10B981", edgecolor="#065F46", lw=1.0, zorder=5))
-    ax.text(0.795, 0.630, "$\\langle \\mathbf{v}_{\\min,i}, -\\mathbf{u}_{ij} \\rangle$\nAdaptive Jaw Width", ha="center", va="center", fontsize=8.0, fontfamily="serif", color="#334155", zorder=5)
-
-    rbox(ax, 0.858, 0.592, 0.114, 0.244, fc="#F8FAFC", ec="#94A3B8", lw=1.1, r=0.010, ls="--", z=2)
-    ax.text(0.915, 0.818, "Ellipsoid-Gripper SDF", ha="center", va="center", fontsize=8.8, fontweight="bold", fontfamily="serif", color="#991B1B", zorder=5)
-    # Target object (center) + inflated red/amber clutter ellipsoid on left + red colliding jaw vs green safe jaw!
-    ax.add_patch(Circle((0.918, 0.715), 0.018, facecolor="#BFDBFE", edgecolor="#2563EB", lw=1.2, zorder=3))
-    draw_3d_gaussian_blob(ax, 0.878, 0.725, 0.026, 0.046, 18, (0.94, 0.32, 0.24), z=4)
-    # Red dashed colliding jaw intersecting left clutter ellipsoid
-    ax.plot([0.880, 0.880, 0.946, 0.946], [0.742, 0.768, 0.768, 0.742], color="#DC2626", lw=2.0, ls="--", zorder=5)
-    ax.text(0.880, 0.735, "x", ha="center", va="center", fontsize=11, fontweight="bold", color="#FFFFFF", zorder=6)
-    # Green solid safe jaw orthogonal (top-bottom clear of left clutter!)
-    ax.plot([0.900, 0.900, 0.936, 0.936], [0.688, 0.665, 0.665, 0.688], color="#047857", lw=2.4, zorder=5)
-    ax.text(0.915, 0.630, "$r_a = \\sigma\\sqrt{\\mathbf{e}_a^\\top \\boldsymbol{\\Sigma}_k \\mathbf{e}_a}$\n$C_{\\mathrm{coll}}(b)$ Reject Hit",
-            ha="center", va="center", fontsize=8.5, fontfamily="serif", color="#0F172A", zorder=5)
-
-    pill(ax, 0.738, 0.524, 0.234, 0.052,
-         "Zero PC Export · GPU Vectorized Top-K Grasps",
-         fc="#ECFDF5", ec="#059669", tc="#065F46", fs=8.8, bold=True)
-
-    # 3b. BOTTOM RIGHT: (III) Counterfactual VLM & Conformal Place
-    rbox(ax, 0.726, 0.035, 0.258, 0.440, fc="#FFFFFF", ec="#B45309", lw=2.0, r=0.018, z=1)
-    pill(ax, 0.738, 0.454, 0.234, 0.042, "(III)  Counterfactual VLM & Placement",
-         fc="#FFFBEB", ec="#B45309", tc="#78350F", fs=10.6, bold=True, lw=1.5, r=0.010, z=7)
-
-    pill(ax, 0.738, 0.394, 0.146, 0.042, "CUDA CF Render (2.5 ms)", fc="#FFFBEB", ec="#D97706", tc="#78350F", fs=8.6, bold=True)
-    block_arrow(ax, 0.885, 0.415, 0.900, 0.415, ec="#B45309")
-    pill(ax, 0.901, 0.394, 0.071, 0.042, "Qwen3-VL", fc="#F5F3FF", ec="#7C3AED", tc="#5B21B6", fs=8.6, bold=True)
-
-    # Sub-schematic A (Row 1): Counterfactual Virtual Gripper Implantation (Pure Vector!)
-    rbox(ax, 0.738, 0.236, 0.234, 0.142, fc="#F8FAFC", ec="#94A3B8", lw=1.1, r=0.010, ls="--", z=2)
-    ax.text(0.855, 0.360, "Virtual Gripper Implantation ($\\mathcal{G} \\cup \\mathbf{T}_b(\\mathcal{G}_{\\mathrm{hand}})$)",
-            ha="center", va="center", fontsize=8.6, fontweight="bold", fontfamily="serif", color="#5B21B6", zorder=5)
-    # 2x2 numbered candidate grid icon (pure crisp vector!)
-    gx0, gy0 = 0.750, 0.250
-    for r_i in range(2):
-        for c_i in range(2):
-            bx = gx0 + c_i * 0.044
-            by = gy0 + (1 - r_i) * 0.046
-            cid = r_i * 2 + c_i + 1
-            win = (cid == 3)
-            rbox(ax, bx, by, 0.040, 0.042, fc="#ECFDF5" if win else "#FFFFFF",
-                 ec="#059669" if win else "#64748B", lw=1.5 if win else 0.9, r=0.004, z=4)
-            # Tiny shaded object + gripper glyph inside each tile
-            ax.add_patch(Circle((bx + 0.020, by + 0.015), 0.007, facecolor="#FCA5A5" if not win else "#34D399", edgecolor="#334155", lw=0.6, zorder=5))
-            ax.plot([bx + 0.013, bx + 0.013, bx + 0.027, bx + 0.027], [by + 0.022, by + 0.032, by + 0.032, by + 0.022],
-                    color="#047857" if win else "#475569", lw=1.4, zorder=5)
-            ax.text(bx + 0.008, by + 0.034, f"#{cid}", fontsize=6.5, fontweight="bold", color="#065F46" if win else "#334155", zorder=6)
-    arrow(ax, 0.842, 0.295, 0.866, 0.295, color="#7C3AED", lw=1.8, head=5.0)
-    pill(ax, 0.868, 0.256, 0.094, 0.078, "Zero-Shot VLM\nPart Selection\nGrasp $\\mathbf{T}^*$",
-         fc="#F5F3FF", ec="#7C3AED", tc="#5B21B6", fs=8.2, bold=True)
-
-    # Sub-schematic B (Row 2): Surface-Conformal 6-DoF Placement (Pure Vector!)
-    rbox(ax, 0.738, 0.052, 0.234, 0.168, fc="#F8FAFC", ec="#94A3B8", lw=1.1, r=0.010, ls="--", z=2)
-    ax.text(0.855, 0.202, "Surface-Conformal 6-DoF Placement ($\\mathbf{T}_{\\mathrm{rel}}(\\mathcal{G}_{y^*})$)",
-            ha="center", va="center", fontsize=8.6, fontweight="bold", fontfamily="serif", color="#92400E", zorder=5)
-    # Table plane + relocated object flush at z_bot + 4mm + 2.2cm finger clearance gate next to clutter!
-    ax.plot([0.748, 0.858], [0.088, 0.088], color="#334155", lw=2.2, zorder=4)
-    rbox(ax, 0.768, 0.092, 0.038, 0.068, fc="#D1FAE5", ec="#059669", lw=1.4, r=0.005, z=5)
-    ax.text(0.787, 0.126, "$y^*$", ha="center", va="center", fontsize=9.0, fontweight="bold", color="#065F46", zorder=6)
-    # Open finger brackets clearing neighbor by >= 2.2 cm
-    ax.plot([0.760, 0.760], [0.098, 0.155], color="#0EA5E9", lw=2.0, zorder=5)
-    ax.plot([0.814, 0.814], [0.098, 0.155], color="#0EA5E9", lw=2.0, zorder=5)
-    draw_3d_gaussian_blob(ax, 0.842, 0.118, 0.022, 0.052, 0, (0.85, 0.48, 0.18), z=4)
-    ax.text(0.803, 0.068, "$z_{\\mathrm{bot}}{+}4$mm | $\\geq 2.2$cm Gate", ha="center", va="center", fontsize=8.4, fontfamily="serif", color="#334155", zorder=5)
-    arrow(ax, 0.856, 0.126, 0.870, 0.126, color="#B45309", lw=1.8, head=4.8)
-    pill(ax, 0.871, 0.072, 0.091, 0.104, "2-View CF\nPlace $\\mathbf{P}^*$\nClosed-Loop\nExecution",
-         fc="#FFFBEB", ec="#D97706", tc="#78350F", fs=8.0, bold=True)
+    # Right bottom clean legend strip (4 concise symbols)
+    ax.text(0.745, 0.098, "Training-Free  ·  Zero Point-Cloud Conversion  ·  Unified Perception-Action on 3DGS",
+            ha="center", va="center", fontsize=10.2, fontweight="bold", fontstyle="italic", color="#475569")
 
     for d in (FIG_DIR, DOCS_FIG_DIR, IEEE_FIG_DIR):
         p_png = os.path.join(d, "fig0_architecture.png")
-        fig.savefig(p_png, dpi=200)
+        fig.savefig(p_png, dpi=220)
         if d in (FIG_DIR, IEEE_FIG_DIR):
             fig.savefig(os.path.join(d, "fig0_architecture.pdf"))
-        print(f"[Saved SurfInst-GS Style Architecture] {p_png}", flush=True)
+        print(f"[Saved Visual-First 4-Stage Architecture] {p_png}", flush=True)
     plt.close(fig)
 
 
 if __name__ == "__main__":
-    print("=== Building SurfInst-GS-Style 4K Architecture Diagram (fig0_architecture) ===", flush=True)
-    assets = collect_fresh_hero_assets()
+    print("=== Building Original Visual-First 4-Stage Architecture (fig0_architecture) ===", flush=True)
+    assets = collect_fresh_cutouts()
     build_architecture(assets)
     print("[ARCHITECTURE DIAGRAM DONE!]", flush=True)

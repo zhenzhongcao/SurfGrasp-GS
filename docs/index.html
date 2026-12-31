@@ -276,7 +276,7 @@
     <div id="tvid-row1" class="panel active">
       <div class="media-card">
         <video controls autoplay muted loop playsinline preload="metadata">
-          <source src="assets/videos/teaser_row1_rep_orbit.mp4" type="video/mp4" />
+          <source src="assets/videos/teaser_row1_rep_orbit.mp4?v=18" type="video/mp4" />
         </video>
         <div class="media-caption">
           <strong>Row (a) 360° Orbit Scene Representation Comparison:</strong> Synchronized full-scene orbit contrasting sparse Point-Cloud holes, noisy isotropic Vanilla 3DGS normals (<code>s_min = 2.03 mm</code>), occluded single-view depth, and <strong>Ours (SurfGrasp-GS)</strong> photorealistic RGB + crisp coherent <code>v_min</code> surface normals (<code>0.84 mm</code>).
@@ -287,7 +287,7 @@
     <div id="tvid-row2" class="panel">
       <div class="media-card">
         <video controls muted loop playsinline preload="metadata">
-          <source src="assets/videos/teaser_row2_sim_grasp_4way.mp4" type="video/mp4" />
+          <source src="assets/videos/teaser_row2_sim_grasp_4way.mp4?v=18" type="video/mp4" />
         </video>
         <div class="media-caption">
           <strong>Row (b) Cluttered 6-DoF Grasping Live PhysX (<code>035_power_drill</code>):</strong> Simultaneous 4-paradigm rollout on the identical scene — C++ GPD slips, GraspSplats-GPD hits clutter, NVIDIA GraspGen (ICRA'26) misses, while <strong>SurfGrasp-GS (31 ms)</strong> cleanly lifts the drill <strong>+16 cm</strong> (86.7% Clean-SR).
@@ -298,10 +298,10 @@
     <div id="tvid-row3" class="panel">
       <div class="media-card">
         <video controls muted loop playsinline preload="metadata">
-          <source src="assets/videos/teaser_row3_real_realsense_4way.mp4" type="video/mp4" />
+          <source src="assets/videos/teaser_row3_real_realsense_4way.mp4?v=18" type="video/mp4" />
         </video>
         <div class="media-caption">
-          <strong>Row (c) Real-World Intel RealSense D435 Unseen Object (GraspNet-1B <code>test_novel</code>, <code>scene_0160</code>):</strong> 3D turntable inspection showing Open3D-PC, GraspSplats-GPD, and NVIDIA GraspGen colliding on exact 3D CAD meshes (red dashed), while <strong>SurfGrasp-GS (26.8 ms)</strong> achieves collision-free force-closure (<strong>#1 Novel: 42.9% Clean-FC</strong>).
+          <strong>Row (c) Real-World Intel RealSense D435 Multi-Scene All-Object Evaluation (GraspNet-1B <code>scene_0130</code> + unseen <code>scene_0160</code>, 17 Real Objects):</strong> 3D turntable evaluating Top-1 grasps across <strong>all 17 real objects simultaneously</strong> against official exact 3D CAD meshes (Green solid = Exact-CAD Pass, Red dashed = Fail), showing why <strong>SurfGrasp-GS (26.8 ms)</strong> achieves <strong>#1 FC@0.6 (57.4%)</strong> and <strong>#1 unseen <code>test_novel</code> (42.9% Clean-FC)</strong> across all 486 exact-CAD evaluations (Table V).
         </div>
       </div>
     </div>
@@ -383,7 +383,7 @@
       </div>
     </div>
     <div class="media-card" style="margin-bottom: 26px;">
-      <img src="assets/figures/fig0_architecture.png" alt="SurfGrasp-GS System Architecture" />
+      <img src="assets/figures/fig0_architecture.png?v=18" alt="SurfGrasp-GS System Architecture" />
     </div>
     <div class="grid-2">
       <div class="feat-card">

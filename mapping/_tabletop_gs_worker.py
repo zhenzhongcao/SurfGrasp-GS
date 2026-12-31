@@ -308,7 +308,9 @@ def run_optimize(in_npz: str, out_npz: str, iters: int = 240, flatness_weight: f
             loss_rgb = F.l1_loss(rendered_rgb, gt_r)
             loss_d = 0.0
 
-        # Exact SurfInst-GS Canonical Surfel Flatness + Normal-Consistency regularization L_nrm:
+        # Exact SurfInst-GS Canonical Surfel Flatness + Real-Sensor Normal-Consistency Anchor L_nrm:
+        #   1) Lock canonical axis 2 (+Z) as the thin surface normal (prevents 90-deg axis swaps)
+        #   2) Anchor foreground surfel normal to k=36 tangent-plane PCA (curbs real-depth photometric drift!)
         if flatness_weight > 0.0:
             loss_flat = scales[:, 2].mean() + 0.5 * F.relu(scales[:, 2] - 0.5 * torch.minimum(scales[:, 0], scales[:, 1])).mean()
             if fg_prior_m.any():
