@@ -17,6 +17,12 @@
       "gsr": 55.0,
       "coll_free": 90.0,
       "clean_sr": 55.0
+    },
+    "front_2_viewgap2": {
+      "mean_target_gs": 5497.35,
+      "gsr": 60.0,
+      "coll_free": 80.0,
+      "clean_sr": 45.0
     }
   },
   "records": {
@@ -501,6 +507,168 @@
         "ep": 19,
         "target": "021_bleach_cleanser",
         "target_gs": 11279,
+        "gsr": true,
+        "coll_free": true,
+        "clean_sr": true
+      }
+    ],
+    "front_2_viewgap2": [
+      {
+        "ep": 0,
+        "target": "011_banana",
+        "target_gs": 3555,
+        "gsr": false,
+        "coll_free": true,
+        "clean_sr": false
+      },
+      {
+        "ep": 1,
+        "target": "035_power_drill",
+        "target_gs": 9103,
+        "gsr": true,
+        "coll_free": true,
+        "clean_sr": true
+      },
+      {
+        "ep": 2,
+        "target": "040_large_marker",
+        "target_gs": 701,
+        "gsr": true,
+        "coll_free": false,
+        "clean_sr": false
+      },
+      {
+        "ep": 3,
+        "target": "035_power_drill",
+        "target_gs": 11633,
+        "gsr": false,
+        "coll_free": false,
+        "clean_sr": false
+      },
+      {
+        "ep": 4,
+        "target": "021_bleach_cleanser",
+        "target_gs": 12622,
+        "gsr": false,
+        "coll_free": true,
+        "clean_sr": false
+      },
+      {
+        "ep": 5,
+        "target": "026_sponge",
+        "target_gs": 2777,
+        "gsr": false,
+        "coll_free": true,
+        "clean_sr": false
+      },
+      {
+        "ep": 6,
+        "target": "035_power_drill",
+        "target_gs": 9444,
+        "gsr": false,
+        "coll_free": true,
+        "clean_sr": false
+      },
+      {
+        "ep": 7,
+        "target": "008_pudding_box",
+        "target_gs": 2892,
+        "gsr": true,
+        "coll_free": true,
+        "clean_sr": true
+      },
+      {
+        "ep": 8,
+        "target": "009_gelatin_box",
+        "target_gs": 2851,
+        "gsr": true,
+        "coll_free": false,
+        "clean_sr": false
+      },
+      {
+        "ep": 9,
+        "target": "005_tomato_soup_can",
+        "target_gs": 5386,
+        "gsr": true,
+        "coll_free": true,
+        "clean_sr": true
+      },
+      {
+        "ep": 10,
+        "target": "025_mug",
+        "target_gs": 4879,
+        "gsr": false,
+        "coll_free": true,
+        "clean_sr": false
+      },
+      {
+        "ep": 11,
+        "target": "052_extra_large_clamp",
+        "target_gs": 6104,
+        "gsr": true,
+        "coll_free": true,
+        "clean_sr": true
+      },
+      {
+        "ep": 12,
+        "target": "065-a_cups",
+        "target_gs": 2493,
+        "gsr": true,
+        "coll_free": true,
+        "clean_sr": true
+      },
+      {
+        "ep": 13,
+        "target": "005_tomato_soup_can",
+        "target_gs": 4037,
+        "gsr": true,
+        "coll_free": true,
+        "clean_sr": true
+      },
+      {
+        "ep": 14,
+        "target": "008_pudding_box",
+        "target_gs": 2844,
+        "gsr": true,
+        "coll_free": true,
+        "clean_sr": true
+      },
+      {
+        "ep": 15,
+        "target": "035_power_drill",
+        "target_gs": 6902,
+        "gsr": true,
+        "coll_free": false,
+        "clean_sr": false
+      },
+      {
+        "ep": 16,
+        "target": "052_extra_large_clamp",
+        "target_gs": 5727,
+        "gsr": false,
+        "coll_free": true,
+        "clean_sr": false
+      },
+      {
+        "ep": 17,
+        "target": "040_large_marker",
+        "target_gs": 711,
+        "gsr": true,
+        "coll_free": true,
+        "clean_sr": true
+      },
+      {
+        "ep": 18,
+        "target": "061_foam_brick",
+        "target_gs": 3913,
+        "gsr": false,
+        "coll_free": true,
+        "clean_sr": false
+      },
+      {
+        "ep": 19,
+        "target": "021_bleach_cleanser",
+        "target_gs": 11373,
         "gsr": true,
         "coll_free": true,
         "clean_sr": true

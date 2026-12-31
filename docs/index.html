@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SurfGrasp-GS: Surface-Aligned Gaussian Native 6-DoF Grasping and Placement</title>
+  <meta name="description" content="SurfGrasp-GS: Surface-Aligned Gaussian Native 6-DoF Grasping and Placement with Counterfactual Rendering Verification." />
+  <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48cmVjdCB3aWR0aD0iMTAwIiBoZWlnaHQ9IjEwMCIgcng9IjIwIiBmaWxsPSIjMDQ3ODU3Ii8+PHRleHQgeD0iNTAiIHk9IjcwIiBmb250LXNpemU9IjU2IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBmaWxsPSJ3aGl0ZSIgZm9udC1mYW1pbHk9IkFyaWFsIj5HPC90ZXh0Pjwvc3ZnPg==" />
+  <style>
+    :root {
+      --bg: #ffffff;
+      --bg-alt: #f8fafc;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: #e2e8f0;
+      --blue: #1d4ed8;
+      --emerald: #047857;
+      --purple: #6d28d9;
+      --amber: #b45309;
+      --radius: 14px;
+      --shadow: 0 6px 24px rgba(15, 23, 42, 0.06);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      color: var(--text);
+      background: var(--bg);
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+    .container { max-width: 1160px; margin: 0 auto; padding: 0 24px; }
+    .container-wide { max-width: 1320px; margin: 0 auto; padding: 0 24px; }
+    .container-narrow { max-width: 920px; margin: 0 auto; padding: 0 24px; }
+    section { padding: 56px 0; }
+    section.alt { background: var(--bg-alt); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+
+    /* Top Nav */
+    nav.topbar {
+      position: sticky; top: 0; z-index: 60;
+      background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-inner {
+      max-width: 1160px; margin: 0 auto; padding: 12px 24px;
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    }
+    .brand { font-weight: 800; font-size: 1.06rem; letter-spacing: -0.02em; color: var(--text); text-decoration: none; }
+    .brand span { color: var(--emerald); }
+    .nav-links { display: flex; flex-wrap: wrap; gap: 18px; }
+    .nav-links a { font-size: 0.9rem; font-weight: 500; color: var(--muted); text-decoration: none; transition: color 0.15s; }
+    .nav-links a:hover { color: var(--blue); }
+
+    /* Hero */
+    header.hero {
+      padding: 64px 0 46px; text-align: center;
+      background: radial-gradient(circle at 50% 0%, #ecfdf5 0%, #eff6ff 38%, #ffffff 74%);
+    }
+    .venue-pill {
+      display: inline-block; padding: 5px 14px; border-radius: 999px;
+      background: #d1fae5; color: #065f46; font-size: 0.8rem; font-weight: 700;
+      letter-spacing: 0.04em; text-transform: uppercase; margin-bottom: 16px;
+    }
+    h1.paper-title {
+      font-size: clamp(1.8rem, 3.3vw, 2.65rem); font-weight: 800; line-height: 1.2;
+      letter-spacing: -0.025em; max-width: 980px; margin: 0 auto 14px;
+    }
+    .title-accent {
+      background: linear-gradient(90deg, #047857, #1d4ed8);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .authors {
+      font-size: 1.02rem; font-weight: 600; color: var(--text); margin-bottom: 4px;
+    }
+    .affil {
+      font-size: 0.9rem; color: var(--muted); margin-bottom: 20px;
+    }
+    .subtitle {
+      max-width: 850px; margin: 0 auto 26px; color: var(--muted); font-size: 1.02rem;
+    }
+    .cta-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-bottom: 34px; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 10px 20px; border-radius: 999px; font-weight: 600; font-size: 0.92rem;
+      text-decoration: none; transition: all 0.15s; border: 1px solid var(--border);
+      background: #ffffff; color: var(--text);
+    }
+    .btn.primary { background: var(--emerald); color: #ffffff; border-color: var(--emerald); }
+    .btn.secondary { background: var(--blue); color: #ffffff; border-color: var(--blue); }
+    .btn:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(15, 23, 42, 0.14); }
+
+    /* KPI Cards */
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px;
+      max-width: 1080px; margin: 0 auto;
+    }
+    .kpi-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 18px 16px; box-shadow: var(--shadow); text-align: center;
+    }
+    .kpi-val { font-size: 1.65rem; font-weight: 800; color: var(--emerald); letter-spacing: -0.02em; }
+    .kpi-val.blue { color: var(--blue); }
+    .kpi-val.purple { color: var(--purple); }
+    .kpi-label { font-size: 0.86rem; font-weight: 700; color: var(--text); margin-top: 4px; }
+    .kpi-sub { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+
+    /* Headings */
+    h2.sec-title {
+      font-size: 1.75rem; font-weight: 800; letter-spacing: -0.02em;
+      text-align: center; margin-bottom: 10px;
+    }
+    p.sec-desc {
+      text-align: center; color: var(--muted); max-width: 820px; margin: 0 auto 28px; font-size: 0.98rem;
+    }
+
+    /* Interactive Tabs */
+    .tabs { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-bottom: 22px; }
+    .tab-btn {
+      padding: 9px 18px; border-radius: 999px; border: 1px solid var(--border);
+      background: #ffffff; color: var(--muted); font-weight: 600; font-size: 0.9rem;
+      cursor: pointer; transition: all 0.15s;
+    }
+    .tab-btn:hover { border-color: var(--emerald); color: var(--emerald); }
+    .tab-btn.active { background: var(--emerald); color: #ffffff; border-color: var(--emerald); box-shadow: 0 4px 12px rgba(4, 120, 87, 0.22); }
+    .tab-btn.blue-tab.active { background: var(--blue); border-color: var(--blue); box-shadow: 0 4px 12px rgba(29, 78, 216, 0.22); }
+
+    /* Media Cards */
+    .media-card {
+      background: #ffffff; border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 16px; box-shadow: var(--shadow);
+    }
+    .media-card video, .media-card img {
+      width: 100%; height: auto; border-radius: 8px; display: block; background: #0f172a;
+    }
+    .media-caption {
+      margin-top: 12px; font-size: 0.91rem; color: var(--muted); text-align: center;
+    }
+    .media-caption strong { color: var(--text); }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+    .feat-card {
+      background: #ffffff; border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 20px; box-shadow: var(--shadow);
+    }
+    .feat-tag {
+      display: inline-block; font-size: 0.74rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.04em; padding: 3px 10px; border-radius: 999px; margin-bottom: 10px;
+      background: #ecfdf5; color: var(--emerald);
+    }
+    .feat-tag.blue { background: #eff6ff; color: var(--blue); }
+    .feat-tag.purple { background: #f5f3ff; color: var(--purple); }
+    .feat-tag.amber { background: #fffbeb; color: var(--amber); }
+    .feat-card h3 { font-size: 1.05rem; margin-bottom: 8px; }
+    .feat-card p { font-size: 0.9rem; color: var(--muted); }
+
+    /* Tables */
+    .table-wrap {
+      overflow-x: auto; background: #ffffff; border: 1px solid var(--border);
+      border-radius: var(--radius); box-shadow: var(--shadow); padding: 8px;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { padding: 11px 14px; text-align: center; border-bottom: 1px solid #f1f5f9; }
+    th:first-child, td:first-child { text-align: left; }
+    thead th { background: #f8fafc; font-weight: 700; color: var(--text); border-bottom: 2px solid var(--border); }
+    tr.ours-row { background: #ecfdf5; font-weight: 700; }
+    tr.ours-row td { color: #065f46; }
+    .best { font-weight: 800; color: #047857; }
+
+    /* Panels visibility */
+    .panel { display: none; }
+    .panel.active { display: block; animation: fadeIn 0.2s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+    /* BibTeX */
+    .bib-box {
+      position: relative; background: #0f172a; color: #e2e8f0; border-radius: var(--radius);
+      padding: 20px 24px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.84rem; overflow-x: auto; line-height: 1.55;
+    }
+    .copy-btn {
+      position: absolute; top: 12px; right: 12px; padding: 6px 14px; border-radius: 8px;
+      border: 1px solid #334155; background: #1e293b; color: #f8fafc; cursor: pointer;
+      font-size: 0.8rem; font-weight: 600;
+    }
+    .copy-btn:hover { background: #334155; }
+
+    footer {
+      text-align: center; padding: 36px 24px; color: var(--muted); font-size: 0.86rem;
+      border-top: 1px solid var(--border);
+    }
+
+    @media (max-width: 900px) {
+      .kpi-grid, .grid-2, .grid-3 { grid-template-columns: 1fr; }
+      .nav-links { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+<nav class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="#">SurfGrasp-<span>GS</span></a>
+    <div class="nav-links">
+      <a href="#videos">Physics Demos</a>
+      <a href="#method">Architecture</a>
+      <a href="#counterfactual">3DGS vs PC</a>
+      <a href="#realworld">Real GraspNet-1B</a>
+      <a href="#benchmarks">Benchmarks</a>
+      <a href="#citation">BibTeX</a>
+    </div>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="container">
+    <div class="venue-pill">Closed-Loop 3DGS Manipulation · 920 Total Evaluations</div>
+    <h1 class="paper-title">
+      <span class="title-accent">SurfGrasp-GS</span>: Surface-Aligned Gaussian Native 6-DoF Grasping and Placement with Counterfactual Rendering Verification
+    </h1>
+    <div class="authors">Zhenzhong Cao, Chenyang Zhao, Yinuo Song, and Jingtai Liu</div>
+    <div class="affil">Institute of Robotics and Automatic Information System, Nankai University · Tianjin Key Laboratory of Intelligent Robotics</div>
+    <p class="subtitle">
+      Stop degrading 3D Gaussian Splatting maps back into noisy point clouds. SurfGrasp-GS operates <strong>natively on surface-aligned 3D Gaussians</strong> across 31 ms analytic-normal grasping, anisotropic ellipsoid collision SDF, CUDA counterfactual VLM verification, active NBV, and gravity-verified placement.
+    </p>
+    <div class="cta-row">
+      <a class="btn primary" href="assets/SurfGrasp-GS_Paper.pdf" target="_blank">📄 Paper (IEEE PDF)</a>
+      <a class="btn secondary" href="https://github.com/zhenzhongcao/SurfGrasp-GS" target="_blank">💻 GitHub Code</a>
+      <a class="btn" href="#videos">🎬 Physics Videos</a>
+      <a class="btn" href="https://zhenzhongcao.github.io/SurfInst-GS/" target="_blank">🗺️ SurfInst-GS SLAM</a>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-val">90.0% / 86.7%</div>
+        <div class="kpi-label">Suite-1 GSR / Clean-SR</div>
+        <div class="kpi-sub">31.0 ms · +40.0 pt vs C-GraspNet &amp; +6.7 pt vs O3D-PC</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-val purple">70.8% Part-Acc</div>
+        <div class="kpi-label">Zero-Shot Part Grasping</div>
+        <div class="kpi-sub">+25.0 pt vs Point-Cloud Critic · +8.3 pt vs 2D RGB</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-val blue">79.2% E2E / 4.5°</div>
+        <div class="kpi-label">Pick-and-Place (2.0 s Gravity)</div>
+        <div class="kpi-sub">83.3% Stable · 4.5× more upright than Naive Drop</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-val">#1 Coll-Free &amp; Novel</div>
+        <div class="kpi-label">Real GraspNet-1Billion</div>
+        <div class="kpi-sub">31.5% CF · 21.4% Novel Clean-FC · 29.8 ms (6.7× faster)</div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<!-- Interactive Video Theater -->
+<section id="videos" class="alt">
+  <div class="container-wide">
+    <h2 class="sec-title">Closed-Loop PhysX Comparison Videos</h2>
+    <p class="sec-desc">
+      Switch between all three closed-loop Franka Panda physics suites in ManiSkill3 (1280×720 H.264). Every comparison runs on identical random seeds, identical 24-view RGB-D scans, and real PhysX gravity &amp; contact dynamics.
+    </p>
+
+    <div class="tabs" id="video-tabs">
+      <button class="tab-btn active" data-target="vid-suite1">Suite-1: Cluttered 6-DoF Grasping</button>
+      <button class="tab-btn" data-target="vid-suite2">Suite-2: 3DGS CF Part-Grasping</button>
+      <button class="tab-btn" data-target="vid-suite3">Suite-3: Pick-and-Place + 2.0 s Gravity</button>
+    </div>
+
+    <div id="vid-suite1" class="panel active">
+      <div class="media-card">
+        <video controls autoplay muted loop playsinline preload="metadata">
+          <source src="assets/videos/surfgrasp_suite1_clutter_compare.mp4" type="video/mp4" />
+        </video>
+        <div class="media-caption">
+          <strong>Suite-1 Side-by-Side Rollout (GraspSplats-GPD vs. Ours SurfGrasp-GS):</strong> On <code>035_power_drill</code> and <code>014_lemon</code>, GraspSplats-GPD misses or sends neighboring clutter flying 46.0 cm, while SurfGrasp-GS lifts cleanly at <strong>~30 ms</strong> with <strong>0.0–0.3 cm</strong> clutter displacement.
+        </div>
+      </div>
+    </div>
+
+    <div id="vid-suite2" class="panel">
+      <div class="media-card">
+        <video controls muted loop playsinline preload="metadata">
+          <source src="assets/videos/surfgrasp_suite2_part_cf.mp4" type="video/mp4" />
+        </video>
+        <div class="media-caption">
+          <strong>Suite-2 Zero-Shot Functional Part Grasping:</strong> Local Qwen3-VL-2B inspects our photorealistic 3DGS Counterfactual Gripper Grid vs. Sparse Point-Cloud Projection, accurately identifying the <code>025_mug</code> handle/rim (+16.8 cm lift) and <code>048_hammer</code> wooden shaft (+8.5 cm lift).
+        </div>
+      </div>
+    </div>
+
+    <div id="vid-suite3" class="panel">
+      <div class="media-card">
+        <video controls muted loop playsinline preload="metadata">
+          <source src="assets/videos/surfgrasp_suite3_pick_place.mp4" type="video/mp4" />
+        </video>
+        <div class="media-caption">
+          <strong>Suite-3 Pick-and-Place + 2.0 s Real Gravity Settle (Naive Drop vs. Ours):</strong> On <code>010_potted_meat_can</code> and <code>008_pudding_box</code>, Naive Drop topples to 88.5° or knocks clutter 16.2 cm, whereas SurfGrasp-GS releases flush and upright (<strong>0.1°–0.6° tilt</strong>).
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- System Architecture & Core Innovations -->
+<section id="method">
+  <div class="container">
+    <h2 class="sec-title">Unified Gaussian-Native Manipulation Architecture</h2>
+    <p class="sec-desc">
+      Instead of exporting 3DGS centers to point-cloud detectors, SurfGrasp-GS exploits canonical surfel flatness, analytic normals, anisotropic covariances, and real-time CUDA splatting across all four manipulation stages.
+    </p>
+    <div class="media-card" style="margin-bottom: 26px;">
+      <img src="assets/figures/fig0_architecture.png" alt="SurfGrasp-GS System Architecture" />
+    </div>
+    <div class="grid-2">
+      <div class="feat-card">
+        <span class="feat-tag">Core #1 · 31.0 ms</span>
+        <h3>Analytic v<sub>min</sub> Normals &amp; Anisotropic Ellipsoid SDF</h3>
+        <p>Extracts outward surface normals directly from canonical flat surfels locked via <strong>L<sub>flat</sub> + L<sub>nrm</sub></strong> (curbing real-sensor normal drift from 47.5° → 35.0°), and evaluates exact support-function ellipsoid collisions against fingers, palm, and sweep corridors on GPU.</p>
+      </div>
+      <div class="feat-card">
+        <span class="feat-tag purple">Core #2 · ~2.5 ms/view</span>
+        <h3>3DGS Counterfactual Multi-View VLM Critic</h3>
+        <p>Implants virtual Franka Panda gripper Gaussians or relocated object splats directly into the live 3DGS scene, rendering unobstructed close-up multi-view grids that boost zero-shot local Qwen3-VL-2B part accuracy by <strong>+25.0 pt</strong> over point-cloud projections and <strong>+8.3 pt</strong> over 2D RGB prompting.</p>
+      </div>
+      <div class="feat-card">
+        <span class="feat-tag amber">Core #3 · Active Perception</span>
+        <h3>Opacity &amp; Flatness Uncertainty-Guided NBV</h3>
+        <p>Scores 12 azimuth sectors directly from per-Gaussian opacity, flatness, and camera angular gaps under harsh 2-view stereo occlusion, lifting collision-free execution to <strong>90.0% (+10.0 pt over geometric max-view-gap)</strong> and Clean-SR to <strong>55.0%</strong>.</p>
+      </div>
+      <div class="feat-card">
+        <span class="feat-tag blue">Core #4 · 4.5° Mean Tilt</span>
+        <h3>Surface-Conformal 6-DoF Placement</h3>
+        <p>Aligns exact bottom-rim heights (2nd percentile), enforces a 2.2 cm open-finger release clearance gate, and verifies oblique + overhead 3DGS counterfactual renders—achieving <strong>83.3% stability</strong> and <strong>79.2% E2E-SR</strong> after 2.0 s PhysX gravity settling.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 3DGS vs PointCloud Counterfactual Showcase -->
+<section id="counterfactual" class="alt">
+  <div class="container">
+    <h2 class="sec-title">Why 3DGS Counterfactual Rendering Beats Point Clouds</h2>
+    <p class="sec-desc">
+      Controlled ablation on identical candidate pools, viewpoints, and local Qwen3-VL-2B-Instruct critic. Photorealistic 3DGS splatting preserves sharp lighting, handles, and solid pad contact without background bleed-through.
+    </p>
+    <div class="media-card" style="margin-bottom: 22px;">
+      <img src="assets/figures/fig2_cf_3dgs_vs_pc.jpg" alt="3DGS vs Point-Cloud Counterfactual Rendering" />
+      <div class="media-caption">
+        <strong>Left:</strong> Sparse point-cloud projections lose handle/shaft contrast and bleed background pixels through thin walls (<code>Part-Acc: False</code>). <strong>Right:</strong> 3DGS counterfactual multi-view grids cleanly expose exact green pad contact on the red mug handle/rim and wooden hammer shaft (<code>Part-Acc: True</code>).
+      </div>
+    </div>
+    <div class="grid-3">
+      <div class="media-card">
+        <img src="assets/figures/fig3_suite1_clutter_strip.jpg" alt="Suite-1 Strip" />
+        <div class="media-caption"><strong>Suite-1:</strong> Clutter-free 29.3 ms lift vs. GraspSplats-GPD failure.</div>
+      </div>
+      <div class="media-card">
+        <img src="assets/figures/fig4_suite2_part_grasp.jpg" alt="Suite-2 Strip" />
+        <div class="media-caption"><strong>Suite-2:</strong> Zero-shot functional part selection &amp; live PhysX lift.</div>
+      </div>
+      <div class="media-card">
+        <img src="assets/figures/fig5_suite3_pick_place.jpg" alt="Suite-3 Strip" />
+        <div class="media-caption"><strong>Suite-3:</strong> Upright 0.6° settle vs. Naive Drop toppling 88.5°.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Real-World GraspNet-1Billion -->
+<section id="realworld">
+  <div class="container">
+    <h2 class="sec-title">Real-World Validation on GraspNet-1Billion (Intel RealSense D435)</h2>
+    <p class="sec-desc">
+      Evaluated across 6 official GraspNet-1Billion test scenes spanning <code>test_seen</code>, <code>test_similar</code>, and <code>test_novel</code> (54 real densely packed objects × 7 methods = 378 evaluations). Normal-consistency regularization (L<sub>nrm</sub>) reduces real-sensor surfel drift from 47.5° to 35.0°, achieving <strong>#1 Collision-Free (31.5%)</strong>, <strong>#1 unseen <code>test_novel</code> Clean-FC / AP (21.4% / 18.6%)</strong>, and <strong>29.8 ms</strong> planning (6.7× faster than Open3D-PC).
+    </p>
+    <div class="media-card">
+      <img src="assets/figures/fig6_graspnet1b_real.jpg" alt="Real-World GraspNet-1Billion Qualitative Showcase" />
+      <div class="media-caption">
+        Real noisy Intel RealSense D435 multi-view RGB-D captures reconstructed into surface-aligned 3DGS (~20.3 dB PSNR) with crisp counterfactual grasp close-ups across all three official GraspNet-1Billion test splits.
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Interactive Quantitative Benchmarks -->
+<section id="benchmarks" class="alt">
+  <div class="container">
+    <h2 class="sec-title">Quantitative Benchmark Explorer (920 Evaluations)</h2>
+    <p class="sec-desc">
+      Explore full quantitative tables across all four closed-loop ManiSkill3 physics suites (542 rollouts) and real-world GraspNet-1Billion (378 evaluations).
+    </p>
+
+    <div class="media-card" style="margin-bottom: 24px;">
+      <img src="assets/figures/fig1_benchmark_summary.png" alt="4-Suite Quantitative Summary Chart" />
+    </div>
+
+    <div class="tabs" id="bench-tabs">
+      <button class="tab-btn blue-tab active" data-target="tbl-s1">Table I: Suite-1 (270)</button>
+      <button class="tab-btn blue-tab" data-target="tbl-s2">Table II: Suite-2 Parts (96)</button>
+      <button class="tab-btn blue-tab" data-target="tbl-s3">Table III: Suite-3 Place (96)</button>
+      <button class="tab-btn blue-tab" data-target="tbl-nbv">Table IV: Active NBV (80)</button>
+      <button class="tab-btn blue-tab" data-target="tbl-gn1b">Table V: Real GraspNet-1B (378)</button>
+    </div>
+
+    <div id="tbl-s1" class="panel active">
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Method</th><th>GSR (%)</th><th>Coll-Free (%)</th><th>Clean-SR (%)</th><th>Mean Disp (cm)</th><th>Plan (ms)</th></tr></thead>
+          <tbody>
+            <tr><td>Single-View RGB-D Antipodal</td><td>43.3</td><td>86.7</td><td>33.3</td><td>1.94</td><td class="best">15.9</td></tr>
+            <tr><td>Official C++ GPD (Target PC)</td><td>30.0</td><td>90.0</td><td>30.0</td><td>1.44</td><td>419.9</td></tr>
+            <tr><td>GraspSplats-protocol Scene GPD</td><td>50.0</td><td>83.3</td><td>43.3</td><td>3.33</td><td>475.1</td></tr>
+            <tr><td>Contact-GraspNet (ICRA'21, Single-View)</td><td>23.3</td><td>93.3</td><td>23.3</td><td>1.90</td><td>311.7</td></tr>
+            <tr><td>Contact-GraspNet on 3DGS PC (GaussianGrasper)</td><td>50.0</td><td>90.0</td><td>46.7</td><td>1.47</td><td>297.4</td></tr>
+            <tr><td>24-View Open3D-PC + KNN Normals</td><td>80.0</td><td class="best">96.7</td><td>80.0</td><td class="best">0.70</td><td>70.2</td></tr>
+            <tr><td>Ours w/o Ellipsoid Collision SDF</td><td>80.0</td><td>86.7</td><td>73.3</td><td>3.76</td><td>30.2</td></tr>
+            <tr><td>Ours w/o Analytic Normals v<sub>min</sub></td><td>56.7</td><td class="best">96.7</td><td>56.7</td><td>0.71</td><td>28.5</td></tr>
+            <tr class="ours-row"><td>Ours Full (SurfGrasp-GS)</td><td class="best">90.0</td><td class="best">96.7</td><td class="best">86.7</td><td>0.86</td><td>31.0</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="tbl-s2" class="panel">
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Method</th><th>Part-Acc (%)</th><th>GSR (%)</th><th>Task-SR (%)</th><th>Coll-Free (%)</th></tr></thead>
+          <tbody>
+            <tr><td>Geometric Only (CoM-centered)</td><td>25.0</td><td class="best">54.2</td><td>16.7</td><td class="best">83.3</td></tr>
+            <tr><td>Point-Cloud Critic (Qwen3-VL-2B on PC)</td><td>45.8</td><td>50.0</td><td>25.0</td><td class="best">83.3</td></tr>
+            <tr><td>2D RGB Visual Prompt (PIVOT / MOKA paradigm)</td><td>62.5</td><td>41.7</td><td>25.0</td><td>79.2</td></tr>
+            <tr class="ours-row"><td>Ours: 3DGS Counterfactual Critic (Qwen3-VL-2B)</td><td class="best">70.8</td><td>45.8</td><td class="best">29.2</td><td>79.2</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="tbl-s3" class="panel">
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Method</th><th>Pick (%)</th><th>Stable (%)</th><th>Coll-Free (%)</th><th>E2E-SR (%)</th><th>Mean Tilt (°)</th><th>Disp (cm)</th></tr></thead>
+          <tbody>
+            <tr><td>Naive Drop (Fixed Offset)</td><td class="best">87.5</td><td>62.5</td><td class="best">87.5</td><td>50.0</td><td>20.4</td><td>1.74</td></tr>
+            <tr><td>Ours: Geometric Conformal Placer</td><td>75.0</td><td>66.7</td><td class="best">87.5</td><td>62.5</td><td>12.7</td><td class="best">1.47</td></tr>
+            <tr><td>Point-Cloud Place Critic</td><td>83.3</td><td>70.8</td><td>83.3</td><td>62.5</td><td>15.1</td><td>2.60</td></tr>
+            <tr class="ours-row"><td>Ours: Conformal + 3DGS CF Critic</td><td class="best">87.5</td><td class="best">83.3</td><td class="best">87.5</td><td class="best">79.2</td><td class="best">4.5</td><td>1.59</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="tbl-nbv" class="panel">
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>View Policy (2-View Stereo Init)</th><th>Mean Target GS</th><th>GSR (%)</th><th>Coll-Free (%)</th><th>Clean-SR (%)</th></tr></thead>
+          <tbody>
+            <tr><td>2 Front Views Only</td><td>3,263</td><td>50.0</td><td>80.0</td><td>40.0</td></tr>
+            <tr><td>2 Front + 2 Max-View-Gap (Pure Geometry)</td><td class="best">5,497</td><td>60.0</td><td>80.0</td><td>45.0</td></tr>
+            <tr><td>2 Front + 2 Random Views</td><td>4,909</td><td class="best">65.0</td><td>75.0</td><td>50.0</td></tr>
+            <tr class="ours-row"><td>Ours: 2 Front + 2 Active NBV (Opacity + Flatness)</td><td>5,436</td><td>55.0</td><td class="best">90.0</td><td class="best">55.0</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="tbl-gn1b" class="panel">
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Method (6 RealSense Test Scenes, 54 Real Objs)</th><th>Coll-Free (%)</th><th>FC@0.6 (%)</th><th>Clean-FC (%)</th><th>FC-AP (%)</th><th>Novel (CF / AP)</th><th>Plan (ms)</th></tr></thead>
+          <tbody>
+            <tr><td>Contact-GraspNet SV (ICRA'21)</td><td>1.9</td><td>9.3</td><td>0.0</td><td>0.0</td><td>0.0 / 0.0</td><td>309.4</td></tr>
+            <tr><td>Contact-GraspNet 3DGS</td><td>3.7</td><td>3.7</td><td>0.0</td><td>0.0</td><td>0.0 / 0.0</td><td>284.1</td></tr>
+            <tr><td>Official C++ GPD (Target PC)</td><td>18.5</td><td>33.3</td><td>1.9</td><td>1.5</td><td>0.0 / 0.0</td><td>844.7</td></tr>
+            <tr><td>GraspSplats-protocol Scene GPD</td><td>18.5</td><td>27.8</td><td>5.6</td><td>5.9</td><td>14.3 / 11.4</td><td>374.6</td></tr>
+            <tr><td>Single-View RGB-D Antipodal</td><td>14.8</td><td>50.0</td><td>11.1</td><td>9.3</td><td>—</td><td class="best">18.8</td></tr>
+            <tr><td>24-View Open3D-PC + KNN Normals</td><td>25.9</td><td class="best">64.8</td><td class="best">22.2</td><td class="best">17.0</td><td>14.3 / 11.4</td><td>198.4</td></tr>
+            <tr class="ours-row"><td>Ours (SurfGrasp-GS v1.1 + L<sub>nrm</sub>)</td><td class="best">31.5</td><td>55.6</td><td class="best">22.2</td><td class="best">17.0</td><td class="best">21.4 / 18.6</td><td>29.8</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Citation -->
+<section id="citation">
+  <div class="container-narrow">
+    <h2 class="sec-title">BibTeX Citation</h2>
+    <p class="sec-desc">If you find SurfGrasp-GS useful for your research on 3DGS robotic manipulation, please cite:</p>
+    <div class="bib-box">
+      <button class="copy-btn" onclick="copyBib()">Copy BibTeX</button>
+<pre id="bibtex-code">@article{cao2026surfgraspgs,
+  title   = {SurfGrasp-GS: Surface-Aligned Gaussian Native 6-DoF Grasping and Placement with Counterfactual Rendering Verification},
+  author  = {Cao, Zhenzhong and Zhao, Chenyang and Song, Yinuo and Liu, Jingtai},
+  journal = {IEEE Transactions / Robotics Manuscript},
+  year    = {2026},
+  url     = {https://github.com/zhenzhongcao/SurfGrasp-GS}
+}</pre>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <p><strong>SurfGrasp-GS</strong> · Institute of Robotics and Automatic Information System, Nankai University · MIT License</p>
+</footer>
+
+<script>
+  function wireTabs(containerId) {
+    const bar = document.getElementById(containerId);
+    if (!bar) return;
+    const btns = bar.querySelectorAll('.tab-btn');
+    btns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const targetId = btn.getAttribute('data-target');
+        btns.forEach(b => {
+          b.classList.remove('active');
+          const p = document.getElementById(b.getAttribute('data-target'));
+          if (p) {
+            p.classList.remove('active');
+            const v = p.querySelector('video');
+            if (v) v.pause();
+          }
+        });
+        btn.classList.add('active');
+        const activePanel = document.getElementById(targetId);
+        if (activePanel) {
+          activePanel.classList.add('active');
+          const v = activePanel.querySelector('video');
+          if (v) { v.currentTime = 0; v.play().catch(() => {}); }
+        }
+      });
+    });
+  }
+  wireTabs('video-tabs');
+  wireTabs('bench-tabs');
+
+  function copyBib() {
+    const txt = document.getElementById('bibtex-code').innerText;
+    navigator.clipboard.writeText(txt).then(() => {
+      const btn = document.querySelector('.copy-btn');
+      btn.innerText = 'Copied!';
+      setTimeout(() => btn.innerText = 'Copy BibTeX', 1600);
+    });
+  }
+</script>
+</body>
+</html>

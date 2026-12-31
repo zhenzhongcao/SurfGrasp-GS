@@ -50,7 +50,7 @@ def run_suite3(num_episodes: int = 12, num_objects: int = 6):
     ren = CounterfactualRenderer(width=320, height=240)
     critic = CounterfactualVLMCritic()
 
-    methods = ["naive_drop", "geom_conformal", "ours_cf_place"]
+    methods = ["naive_drop", "geom_conformal", "pc_place_critic", "ours_cf_place"]
     records = {m: [] for m in methods}
     t_all = time.time()
 
@@ -84,6 +84,9 @@ def run_suite3(num_episodes: int = 12, num_objects: int = 6):
                 score=0.0,
                 method="naive_drop",
             )
+            pc_place_cands, _, _ = critic.rank_placements(
+                ren, gs_map, target_aid, orig_com, place_cands, t_name, render_mode="pointcloud", max_k=4
+            )
             cf_place_cands, grid_pl, info_pl = critic.rank_placements(
                 ren, gs_map, target_aid, orig_com, place_cands, t_name, render_mode="3dgs", max_k=4
             )
@@ -98,6 +101,7 @@ def run_suite3(num_episodes: int = 12, num_objects: int = 6):
             method_place = {
                 "naive_drop": naive_cand,
                 "geom_conformal": place_cands[0],
+                "pc_place_critic": pc_place_cands[0],
                 "ours_cf_place": cf_place_cands[0],
             }
 

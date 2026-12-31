@@ -210,10 +210,10 @@ def compose_side_by_side_video(
 # Figure 1: 4-Panel IEEE Quantitative Benchmark Summary (300 DPI PNG + PDF)
 # ---------------------------------------------------------------------------
 def generate_fig1_benchmark_summary():
-    d1 = json.load(open(os.path.join(REPO_ROOT, "outputs", "suite1_30ep_final.json")))["summary"]
-    d2 = json.load(open(os.path.join(REPO_ROOT, "outputs", "suite2_parts_24ep.json")))["summary"]
-    d3 = json.load(open(os.path.join(REPO_ROOT, "outputs", "suite3_place_24ep.json")))["summary"]
-    d4 = json.load(open(os.path.join(REPO_ROOT, "outputs", "nbv_ablation_20ep.json")))["summary"]
+    d1 = json.load(open(os.path.join(REPO_ROOT, "benchmarks", "suite1_30ep_final.json")))["summary"]
+    d2 = json.load(open(os.path.join(REPO_ROOT, "benchmarks", "suite2_parts_24ep.json")))["summary"]
+    d3 = json.load(open(os.path.join(REPO_ROOT, "benchmarks", "suite3_place_24ep.json")))["summary"]
+    d4 = json.load(open(os.path.join(REPO_ROOT, "benchmarks", "nbv_ablation_20ep.json")))["summary"]
 
     plt.rcParams.update({
         "font.family": "DejaVu Sans",
@@ -231,106 +231,112 @@ def generate_fig1_benchmark_summary():
     fig, axes = plt.subplots(2, 2, figsize=(13.2, 8.8), dpi=300)
     fig.patch.set_facecolor("white")
 
-    # Panel A: Suite-1 Cluttered Grasping (30 ep x 7 methods)
+    # Panel A: Suite-1 Cluttered Grasping (30 ep x 9 methods = 270 rollouts)
     ax = axes[0, 0]
-    m_keys = ["rgbd_single_view", "gpd_target_pc", "graspsplats_gpd", "ours_no_normals", "ours_no_sdf", "mv_pc_o3d_normals", "ours_full"]
-    m_lbls = ["Single-View\nRGB-D", "GPD\n(Target PC)", "GraspSplats\n(Scene GPD)", "Ours w/o\nNormals", "Ours w/o\nEllip. SDF", "24-View\nOpen3D-PC", "Ours\nSurfGrasp-GS"]
+    m_keys = [
+        "contact_graspnet_sv", "gpd_target_pc", "rgbd_single_view", "graspsplats_gpd",
+        "contact_graspnet_gs", "ours_no_normals", "ours_no_sdf", "mv_pc_o3d_normals", "ours_full",
+    ]
+    m_lbls = [
+        "C-GraspNet\n(SV)", "GPD\n(Target)", "RGB-D\n(SV)", "GraspSplats\n(GPD)",
+        "C-GraspNet\n(3DGS)", "Ours w/o\nNormals", "Ours w/o\nSDF", "24-View\nO3D-PC", "Ours\nSurfGrasp",
+    ]
     gsrs = [d1[k]["gsr"] for k in m_keys]
     csrs = [d1[k]["clean_sr"] for k in m_keys]
     x = np.arange(len(m_keys))
-    w = 0.36
-    b1 = ax.bar(x - w / 2, gsrs, w, label="Grasp SR (%)", color=["#94a3b8"] * 6 + ["#0ea5e9"], edgecolor="white", linewidth=0.7)
-    b2 = ax.bar(x + w / 2, csrs, w, label="Clean-SR (Lifted & Coll-Free %)", color=["#cbd5e1"] * 5 + ["#64748b", "#059669"], edgecolor="white", linewidth=0.7)
+    w = 0.37
+    b1 = ax.bar(x - w / 2, gsrs, w, label="Grasp SR (%)", color=["#94a3b8"] * 8 + ["#0ea5e9"], edgecolor="white", linewidth=0.6)
+    b2 = ax.bar(x + w / 2, csrs, w, label="Clean-SR (Lifted & Coll-Free %)", color=["#cbd5e1"] * 7 + ["#64748b", "#059669"], edgecolor="white", linewidth=0.6)
     for rect in list(b1) + list(b2):
         h = rect.get_height()
-        ax.text(rect.get_x() + rect.get_width() / 2, h + 1.5, f"{h:.0f}", ha="center", va="bottom", fontsize=7.6, fontweight="bold", color="#1e293b")
+        ax.text(rect.get_x() + rect.get_width() / 2, h + 1.4, f"{h:.0f}", ha="center", va="bottom", fontsize=7.0, fontweight="bold", color="#1e293b")
     ax.set_xticks(x)
-    ax.set_xticklabels(m_lbls, fontsize=8.0)
+    ax.set_xticklabels(m_lbls, fontsize=7.2)
     ax.set_ylim(0, 108)
     ax.set_ylabel("Success Rate (%)")
-    ax.set_title("(a) Suite-1: Cluttered 6-DoF Grasping (30 ep, 210 rollouts)")
+    ax.set_title("(a) Suite-1: Cluttered 6-DoF Grasping (30 ep, 270 rollouts)")
     ax.grid(axis="y", zorder=0)
     ax.set_axisbelow(True)
-    ax.legend(loc="upper left", frameon=True, facecolor="white", edgecolor="#e2e8f0", fontsize=8.2)
-    ax.annotate("31.0 ms (2.3x faster\nthan MV-PC, 15x GPD)", xy=(6, 90), xytext=(3.65, 96),
-                fontsize=7.8, fontweight="bold", color="#047857",
+    ax.legend(loc="upper left", frameon=True, facecolor="white", edgecolor="#e2e8f0", fontsize=7.8)
+    ax.annotate("31.0 ms (2.3x faster than\nMV-PC, 9.6x C-GraspNet)", xy=(8, 91), xytext=(4.8, 95),
+                fontsize=7.4, fontweight="bold", color="#047857",
                 arrowprops=dict(arrowstyle="->", color="#059669", lw=1.2))
 
-    # Panel B: Suite-2 Task-Oriented Part Grasping (24 ep)
+    # Panel B: Suite-2 Task-Oriented Part Grasping (24 ep x 4 methods = 96 rollouts)
     ax = axes[0, 1]
-    k2 = ["geom_only", "pc_critic", "ours_3dgs_cf"]
-    l2 = ["Geometric Only\n(No VLM Critic)", "Point-Cloud Critic\n(Qwen3-VL on PC)", "Ours: 3DGS CF Critic\n(Qwen3-VL on 3DGS)"]
+    k2 = ["geom_only", "pc_critic", "rgb_2d_overlay", "ours_3dgs_cf"]
+    l2 = ["Geometric\nOnly", "Point-Cloud\nCritic", "2D RGB Prompt\n(PIVOT/MOKA)", "Ours: 3DGS\nCF Critic"]
     pa = [d2[k]["part_acc"] for k in k2]
     tsr = [d2[k]["task_sr"] for k in k2]
     x2 = np.arange(len(k2))
-    b1 = ax.bar(x2 - 0.19, pa, 0.36, label="Part-Localization Accuracy (%)", color=["#94a3b8", "#f59e0b", "#0ea5e9"], edgecolor="white")
-    b2 = ax.bar(x2 + 0.19, tsr, 0.36, label="End-to-End Part Task-SR (%)", color=["#cbd5e1", "#fcd34d", "#059669"], edgecolor="white")
+    b1 = ax.bar(x2 - 0.19, pa, 0.36, label="Part-Localization Accuracy (%)", color=["#94a3b8", "#f59e0b", "#6366f1", "#0ea5e9"], edgecolor="white")
+    b2 = ax.bar(x2 + 0.19, tsr, 0.36, label="End-to-End Part Task-SR (%)", color=["#cbd5e1", "#fcd34d", "#a5b4fc", "#059669"], edgecolor="white")
     for rect in list(b1) + list(b2):
         h = rect.get_height()
-        ax.text(rect.get_x() + rect.get_width() / 2, h + 1.5, f"{h:.1f}%", ha="center", va="bottom", fontsize=8.2, fontweight="bold", color="#1e293b")
+        ax.text(rect.get_x() + rect.get_width() / 2, h + 1.5, f"{h:.1f}%", ha="center", va="bottom", fontsize=7.6, fontweight="bold", color="#1e293b")
     ax.set_xticks(x2)
-    ax.set_xticklabels(l2, fontsize=8.5)
-    ax.set_ylim(0, 94)
+    ax.set_xticklabels(l2, fontsize=8.0)
+    ax.set_ylim(0, 96)
     ax.set_ylabel("Accuracy / Success Rate (%)")
-    ax.set_title("(b) Suite-2: Zero-Shot Part Grasping (24 ep, 72 rollouts)")
+    ax.set_title("(b) Suite-2: Zero-Shot Part Grasping (24 ep, 96 rollouts)")
     ax.grid(axis="y", zorder=0)
     ax.set_axisbelow(True)
-    ax.legend(loc="upper left", frameon=True, facecolor="white", edgecolor="#e2e8f0", fontsize=8.2)
-    ax.annotate("+25.0 pt Part-Acc\nvs. Point-Cloud Critic", xy=(2 - 0.19, 77.5), xytext=(0.70, 81.5),
-                fontsize=8.0, fontweight="bold", color="#0369a1",
-                arrowprops=dict(arrowstyle="->", color="#0ea5e9", lw=1.3))
+    ax.legend(loc="upper left", frameon=True, facecolor="white", edgecolor="#e2e8f0", fontsize=7.8)
+    ax.annotate("+8.3 pt vs 2D RGB\n+25.0 pt vs PC Critic", xy=(3 - 0.19, 77.5), xytext=(1.55, 81.5),
+                fontsize=7.6, fontweight="bold", color="#0369a1",
+                arrowprops=dict(arrowstyle="->", color="#0ea5e9", lw=1.2))
 
-    # Panel C: Suite-3 Physical Pick-and-Place + 2.0s Gravity Settle (24 ep)
+    # Panel C: Suite-3 Physical Pick-and-Place + 2.0s Gravity Settle (24 ep x 4 methods = 96 rollouts)
     ax = axes[1, 0]
-    k3 = ["naive_drop", "geom_conformal", "ours_cf_place"]
-    l3 = ["Naive Drop\n(Fixed Offset)", "Ours: Geometric\nConformal Placer", "Ours: Conformal +\n3DGS CF Critic"]
+    k3 = ["naive_drop", "geom_conformal", "pc_place_critic", "ours_cf_place"]
+    l3 = ["Naive Drop\n(Fixed Offset)", "Ours: Geom.\nConformal", "Point-Cloud\nPlace Critic", "Ours: Conformal\n+ 3DGS CF"]
     st = [d3[k]["place_stable"] for k in k3]
     e2e = [d3[k]["e2e_sr"] for k in k3]
     tilts = [d3[k]["tilt_deg"] for k in k3]
     x3 = np.arange(len(k3))
-    b1 = ax.bar(x3 - 0.19, st, 0.36, label="Place-Stable after 2.0s Gravity (%)", color=["#94a3b8", "#38bdf8", "#0ea5e9"], edgecolor="white")
-    b2 = ax.bar(x3 + 0.19, e2e, 0.36, label="End-to-End Pick&Place SR (%)", color=["#cbd5e1", "#6ee7b7", "#059669"], edgecolor="white")
+    b1 = ax.bar(x3 - 0.19, st, 0.36, label="Place-Stable after 2.0s Gravity (%)", color=["#94a3b8", "#38bdf8", "#f59e0b", "#0ea5e9"], edgecolor="white")
+    b2 = ax.bar(x3 + 0.19, e2e, 0.36, label="End-to-End Pick&Place SR (%)", color=["#cbd5e1", "#6ee7b7", "#fcd34d", "#059669"], edgecolor="white")
     for rect in list(b1) + list(b2):
         h = rect.get_height()
-        ax.text(rect.get_x() + rect.get_width() / 2, h + 1.5, f"{h:.1f}%", ha="center", va="bottom", fontsize=8.2, fontweight="bold", color="#1e293b")
+        ax.text(rect.get_x() + rect.get_width() / 2, h + 1.5, f"{h:.1f}%", ha="center", va="bottom", fontsize=7.6, fontweight="bold", color="#1e293b")
     for i, tl in enumerate(tilts):
-        ax.text(x3[i], 6.0, f"Mean Tilt:\n{tl:.1f}°", ha="center", va="bottom", fontsize=8.0, fontweight="bold",
-                color="white", bbox=dict(boxstyle="round,pad=0.25", facecolor="#334155", alpha=0.88, edgecolor="none"))
+        ax.text(x3[i], 5.5, f"Tilt:\n{tl:.1f}°", ha="center", va="bottom", fontsize=7.5, fontweight="bold",
+                color="white", bbox=dict(boxstyle="round,pad=0.22", facecolor="#334155", alpha=0.88, edgecolor="none"))
     ax.set_xticks(x3)
-    ax.set_xticklabels(l3, fontsize=8.5)
-    ax.set_ylim(0, 102)
+    ax.set_xticklabels(l3, fontsize=8.0)
+    ax.set_ylim(0, 104)
     ax.set_ylabel("Success Rate (%)")
-    ax.set_title("(c) Suite-3: Pick-and-Place & 2.0s Gravity Stability (24 ep)")
+    ax.set_title("(c) Suite-3: Pick-and-Place & 2.0s Gravity Stability (24 ep, 96 rollouts)")
     ax.grid(axis="y", zorder=0)
     ax.set_axisbelow(True)
-    ax.legend(loc="upper left", frameon=True, facecolor="white", edgecolor="#e2e8f0", fontsize=8.2)
+    ax.legend(loc="upper left", frameon=True, facecolor="white", edgecolor="#e2e8f0", fontsize=7.8)
 
-    # Panel D: Active NBV Partial-View Ablation (20 ep, harsh 2-view stereo)
+    # Panel D: Active NBV Partial-View Ablation (20 ep x 4 policies = 80 rollouts)
     ax = axes[1, 1]
-    k4 = ["front_2_only", "front_2_rand2", "front_2_nbv2"]
-    l4 = ["2-View Stereo\n(Occluded Only)", "2-View +\n2 Random Views", "Ours: 2-View +\n2 Active NBV Views"]
+    k4 = ["front_2_only", "front_2_viewgap2", "front_2_rand2", "front_2_nbv2"]
+    l4 = ["2-View Stereo\n(Occluded)", "2-View +\n2 View-Gap", "2-View +\n2 Random", "Ours: 2-View +\n2 Active NBV"]
     cf4 = [d4[k]["coll_free"] for k in k4]
     csr4 = [d4[k]["clean_sr"] for k in k4]
     gs4 = [d4[k]["mean_target_gs"] for k in k4]
     x4 = np.arange(len(k4))
-    b1 = ax.bar(x4 - 0.19, cf4, 0.36, label="Collision-Free Exec (%)", color=["#94a3b8", "#f59e0b", "#0ea5e9"], edgecolor="white")
-    b2 = ax.bar(x4 + 0.19, csr4, 0.36, label="Clean-SR (%)", color=["#cbd5e1", "#fcd34d", "#059669"], edgecolor="white")
+    b1 = ax.bar(x4 - 0.19, cf4, 0.36, label="Collision-Free Exec (%)", color=["#94a3b8", "#6366f1", "#f59e0b", "#0ea5e9"], edgecolor="white")
+    b2 = ax.bar(x4 + 0.19, csr4, 0.36, label="Clean-SR (%)", color=["#cbd5e1", "#a5b4fc", "#fcd34d", "#059669"], edgecolor="white")
     for rect in list(b1) + list(b2):
         h = rect.get_height()
-        ax.text(rect.get_x() + rect.get_width() / 2, h + 1.5, f"{h:.1f}%", ha="center", va="bottom", fontsize=8.2, fontweight="bold", color="#1e293b")
+        ax.text(rect.get_x() + rect.get_width() / 2, h + 1.5, f"{h:.1f}%", ha="center", va="bottom", fontsize=7.6, fontweight="bold", color="#1e293b")
     for i, g in enumerate(gs4):
-        ax.text(x4[i], 6.0, f"Target GS:\n{g:,.0f}", ha="center", va="bottom", fontsize=8.0, fontweight="bold",
-                color="white", bbox=dict(boxstyle="round,pad=0.25", facecolor="#334155", alpha=0.88, edgecolor="none"))
+        ax.text(x4[i], 5.5, f"GS:\n{g:,.0f}", ha="center", va="bottom", fontsize=7.5, fontweight="bold",
+                color="white", bbox=dict(boxstyle="round,pad=0.22", facecolor="#334155", alpha=0.88, edgecolor="none"))
     ax.set_xticks(x4)
-    ax.set_xticklabels(l4, fontsize=8.5)
+    ax.set_xticklabels(l4, fontsize=8.0)
     ax.set_ylim(0, 108)
     ax.set_ylabel("Rate (%)")
-    ax.set_title("(d) Active NBV under 2-View Stereo Occlusion (20 ep)")
+    ax.set_title("(d) Active NBV under 2-View Stereo Occlusion (20 ep, 80 rollouts)")
     ax.grid(axis="y", zorder=0)
     ax.set_axisbelow(True)
-    ax.legend(loc="upper left", frameon=True, facecolor="white", edgecolor="#e2e8f0", fontsize=8.2)
+    ax.legend(loc="upper left", frameon=True, facecolor="white", edgecolor="#e2e8f0", fontsize=7.8)
 
-    fig.suptitle("SurfGrasp-GS: Closed-Loop ManiSkill3 Physics Benchmarks (414 Total Franka Panda Rollouts)",
+    fig.suptitle("SurfGrasp-GS: Closed-Loop ManiSkill3 Physics Benchmarks (542 Total Franka Panda Rollouts)",
                  fontsize=13.5, fontweight="bold", color="#0f172a", y=0.985)
     plt.tight_layout(rect=[0, 0, 1, 0.96])
     p_png = os.path.join(FIG_DIR, "fig1_benchmark_summary.png")

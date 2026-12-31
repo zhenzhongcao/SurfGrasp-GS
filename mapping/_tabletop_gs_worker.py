@@ -154,6 +154,37 @@ def _init_normals_to_quat(vdirs: np.ndarray) -> np.ndarray:
     return q
 
 
+def _estimate_tangent_normals(pts: np.ndarray, oid: np.ndarray, vdirs: np.ndarray, k: int = 16) -> np.ndarray:
+    """Estimate local tangent-plane surface normals for foreground objects (fixes overhead-camera vdir bias!)."""
+    from scipy.spatial import cKDTree
+
+    nrm = vdirs / (np.linalg.norm(vdirs, axis=1, keepdims=True) + 1e-8)
+    for obj_id in np.unique(oid):
+        if int(obj_id) == 0:
+            continue
+        idx = np.where(oid == obj_id)[0]
+        if len(idx) < k + 2:
+            continue
+        p_obj = pts[idx].astype(np.float64)
+        c_obj = np.median(p_obj, axis=0)
+        tree = cKDTree(p_obj)
+        _, nn = tree.query(p_obj, k=min(k, len(p_obj)), workers=-1)
+        nb = p_obj[nn]  # (M, k, 3)
+        mu = nb.mean(axis=1, keepdims=True)
+        diff = nb - mu
+        cov = np.einsum("mki,mkj->mij", diff, diff) / float(nb.shape[1])
+        _, evecs = np.linalg.eigh(cov)
+        n_est = evecs[:, :, 0]  # smallest-eigenvalue normal (M, 3)
+        # Orient outward using combination of viewing ray & radial outward vector from object centroid
+        out_r = p_obj - c_obj[None, :]
+        out_r /= (np.linalg.norm(out_r, axis=1, keepdims=True) + 1e-8)
+        guide = 0.65 * out_r + 0.35 * vdirs[idx]
+        flip = (n_est * guide).sum(axis=1) < 0.0
+        n_est[flip] *= -1.0
+        nrm[idx] = n_est.astype(np.float32)
+    return nrm
+
+
 def run_optimize(in_npz: str, out_npz: str, iters: int = 240, flatness_weight: float = 0.15):
     t0 = time.time()
     data = np.load(in_npz)
@@ -168,7 +199,9 @@ def run_optimize(in_npz: str, out_npz: str, iters: int = 240, flatness_weight: f
 
     pts0, rgb0, oid0, vdir0 = _voxel_init_from_rgbd(rgbs, depths, seg_ids, K, c2w_list)
     N = len(pts0)
-    q0 = _init_normals_to_quat(vdir0)
+    # k=36 on 2.2mm voxel grid spans ~1.2cm patch, smoothly suppressing real RealSense depth quantization ripple!
+    nrm0 = _estimate_tangent_normals(pts0, oid0, vdir0, k=36)
+    q0 = _init_normals_to_quat(nrm0)
 
     # Surface-aligned initial scales: ultra-crisp 2.2mm disks on objects, 5.5mm disks on table
     is_fg = pts0[:, 2] > 0.003
@@ -184,6 +217,8 @@ def run_optimize(in_npz: str, out_npz: str, iters: int = 240, flatness_weight: f
     quats = torch.nn.Parameter(torch.tensor(q0, dtype=torch.float32, device=device))
     op_logit = torch.nn.Parameter(torch.tensor(op0, dtype=torch.float32, device=device))
     sh_dc = torch.nn.Parameter(torch.tensor(((rgb0 - 0.5) / SH_C0)[:, None, :], dtype=torch.float32, device=device))
+    nrm_prior_t = torch.tensor(nrm0, dtype=torch.float32, device=device)
+    fg_prior_m = torch.tensor(oid0 > 0, dtype=torch.bool, device=device)
 
     opt = torch.optim.Adam([
         {"params": [means], "lr": 0.0004},
@@ -264,10 +299,16 @@ def run_optimize(in_npz: str, out_npz: str, iters: int = 240, flatness_weight: f
             loss_rgb = F.l1_loss(rendered_rgb, gt_r)
             loss_d = 0.0
 
-        # Exact SurfInst-GS surface flatness regularization: flatten minimum principal scale onto true object surface!
-        min_scale = scales.min(dim=-1).values
-        loss_flat = min_scale.mean()
-        loss = loss_rgb + 0.55 * loss_d + float(flatness_weight) * loss_flat
+        # Exact SurfInst-GS Canonical Surfel Flatness + Normal-Consistency regularization L_nrm:
+        # Keeps local +Z (axis 2) strictly the thin surfel normal (preventing 90-deg axis swaps & 47.5-deg photometric drift!)
+        loss_flat = scales[:, 2].mean() + 0.5 * F.relu(scales[:, 2] - 0.5 * torch.minimum(scales[:, 0], scales[:, 1])).mean()
+        if fg_prior_m.any():
+            R_fg = _quat_to_rotmat(rot_n[fg_prior_m])
+            z_ax = R_fg[:, :, 2]
+            loss_nrm = (1.0 - torch.abs((z_ax * nrm_prior_t[fg_prior_m]).sum(dim=-1))).mean()
+        else:
+            loss_nrm = 0.0
+        loss = loss_rgb + 0.55 * loss_d + float(flatness_weight) * loss_flat + 0.50 * loss_nrm
 
         opt.zero_grad(set_to_none=True)
         loss.backward()

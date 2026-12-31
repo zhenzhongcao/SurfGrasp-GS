@@ -141,7 +141,7 @@ def run_suite2(num_episodes: int = 12, num_objects: int = 5):
     ren = CounterfactualRenderer(width=320, height=240)
     critic = CounterfactualVLMCritic()
 
-    methods = ["geom_only", "pc_critic", "ours_3dgs_cf"]
+    methods = ["geom_only", "rgb_2d_overlay", "pc_critic", "ours_3dgs_cf"]
     records = {m: [] for m in methods}
     t_all = time.time()
 
@@ -176,7 +176,10 @@ def run_suite2(num_episodes: int = 12, num_objects: int = 5):
             if not cands_base:
                 continue
 
-            # Rank with PC-Critic & 3DGS-Critic on the EXACT same task-diverse candidate pool
+            # Rank with 2D RGB Overlay (PIVOT/MOKA-style), PC-Critic, & 3DGS-Critic on the EXACT same candidate pool
+            cands_2d, _, info_2d = critic.rank_grasps_2d_overlay(
+                scan["rgbs"][0], scan["K"], scan["c2w_list"][0], cands_base, spec["prompt"], max_k=4
+            )
             cands_pc, grid_pc, info_pc = critic.rank_grasps(ren, gs_map, cands_base, spec["prompt"], render_mode="pointcloud", max_k=4)
             cands_gs, grid_gs, info_gs = critic.rank_grasps(ren, gs_map, cands_base, spec["prompt"], render_mode="3dgs", max_k=4)
 
@@ -186,6 +189,7 @@ def run_suite2(num_episodes: int = 12, num_objects: int = 5):
 
             method_cands = {
                 "geom_only": (cands_geom if cands_geom else cands_base, g_geom_ms),
+                "rgb_2d_overlay": (cands_2d, g_ms + info_2d["render_ms"] + info_2d["vlm_ms"]),
                 "pc_critic": (cands_pc, g_ms + info_pc["render_ms"] + info_pc["vlm_ms"]),
                 "ours_3dgs_cf": (cands_gs, g_ms + info_gs["render_ms"] + info_gs["vlm_ms"]),
             }

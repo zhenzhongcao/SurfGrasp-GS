@@ -23,6 +23,14 @@
       "e2e_sr": 79.16666666666667,
       "tilt_deg": 4.531036943594949,
       "disp_cm": 1.5870249726594245
+    },
+    "pc_place_critic": {
+      "pick_sr": 83.33333333333333,
+      "place_stable": 70.83333333333333,
+      "coll_free": 83.33333333333333,
+      "e2e_sr": 62.5,
+      "tilt_deg": 15.145850626514287,
+      "disp_cm": 2.601474659593028
     }
   },
   "records": {
@@ -750,6 +758,248 @@
         "e2e_sr": true,
         "tilt_deg": 0.7848722920361786,
         "other_disp_m": 6.616385102755702e-06
+      }
+    ],
+    "pc_place_critic": [
+      {
+        "ep": 0,
+        "target": "026_sponge",
+        "pick_sr": false,
+        "place_stable": false,
+        "coll_free": true,
+        "e2e_sr": false,
+        "tilt_deg": 0.001097946270089914,
+        "other_disp_m": 0.0001833693941403294
+      },
+      {
+        "ep": 1,
+        "target": "008_pudding_box",
+        "pick_sr": true,
+        "place_stable": true,
+        "coll_free": true,
+        "e2e_sr": true,
+        "tilt_deg": 0.006148460563834446,
+        "other_disp_m": 2.0994332481537757e-05
+      },
+      {
+        "ep": 2,
+        "target": "008_pudding_box",
+        "pick_sr": true,
+        "place_stable": true,
+        "coll_free": true,
+        "e2e_sr": true,
+        "tilt_deg": 0.01498579454569161,
+        "other_disp_m": 8.242515220359066e-06
+      },
+      {
+        "ep": 3,
+        "target": "010_potted_meat_can",
+        "pick_sr": true,
+        "place_stable": false,
+        "coll_free": false,
+        "e2e_sr": false,
+        "tilt_deg": 89.31507573646527,
+        "other_disp_m": 0.15671068010731085
+      },
+      {
+        "ep": 4,
+        "target": "005_tomato_soup_can",
+        "pick_sr": true,
+        "place_stable": true,
+        "coll_free": true,
+        "e2e_sr": true,
+        "tilt_deg": 0.08083234069202894,
+        "other_disp_m": 0.0006464410998493763
+      },
+      {
+        "ep": 5,
+        "target": "005_tomato_soup_can",
+        "pick_sr": true,
+        "place_stable": true,
+        "coll_free": true,
+        "e2e_sr": true,
+        "tilt_deg": 0.012851801862831962,
+        "other_disp_m": 7.260603792845063e-05
+      },
+      {
+        "ep": 6,
+        "target": "010_potted_meat_can",
+        "pick_sr": true,
+        "place_stable": true,
+        "coll_free": true,
+        "e2e_sr": true,
+        "tilt_deg": 0.868525991478474,
+        "other_disp_m": 0.004430898499172163
+      },
+      {
+        "ep": 7,
+        "target": "065-a_cups",
+        "pick_sr": true,
+        "place_stable": true,
+        "coll_free": true,
+        "e2e_sr": true,
+        "tilt_deg": 0.0038637255406841525,
+        "other_disp_m": 0.004437701435967658
+      },
+      {
+        "ep": 8,
+        "target": "005_tomato_soup_can",
+        "pick_sr": true,
+        "place_stable": false,
+        "coll_free": false,
+        "e2e_sr": false,
+        "tilt_deg": 89.97374636163475,
+        "other_disp_m": 0.17268585297857605
+      },
+      {
+        "ep": 9,
+        "target": "010_potted_meat_can",
+        "pick_sr": true,
+        "place_stable": true,
+        "coll_free": false,
+        "e2e_sr": false,
+        "tilt_deg": 0.7275221792387692,
+        "other_disp_m": 0.04230952442688881
+      },
+      {
+        "ep": 10,
+        "target": "006_mustard_bottle",
+        "pick_sr": true,
+        "place_stable": true,
+        "coll_free": true,
+        "e2e_sr": true,
+        "tilt_deg": 0.009327102678056112,
+        "other_disp_m": 6.927633815801231e-06
+      },
+      {
+        "ep": 11,
+        "target": "010_potted_meat_can",
+        "pick_sr": true,
+        "place_stable": true,
+        "coll_free": true,
+        "e2e_sr": true,
+        "tilt_deg": 0.5688747788815555,
+        "other_disp_m": 6.702310673839797e-05
+      },
+      {
+        "ep": 12,
+        "target": "006_mustard_bottle",
+        "pick_sr": true,
+        "place_stable": true,
+        "coll_free": true,
+        "e2e_sr": true,
+        "tilt_deg": 0.007286561087617194,
+        "other_disp_m": 8.514614657610465e-05
+      },
+      {
+        "ep": 13,
+        "target": "026_sponge",
+        "pick_sr": false,
+        "place_stable": false,
+        "coll_free": true,
+        "e2e_sr": false,
+        "tilt_deg": 0.0004912538183358725,
+        "other_disp_m": 0.0006891361141354602
+      },
+      {
+        "ep": 14,
+        "target": "077_rubiks_cube",
+        "pick_sr": true,
+        "place_stable": true,
+        "coll_free": true,
+        "e2e_sr": true,
+        "tilt_deg": 0.007232842957841304,
+        "other_disp_m": 0.0005958206770365392
+      },
+      {
+        "ep": 15,
+        "target": "005_tomato_soup_can",
+        "pick_sr": true,
+        "place_stable": true,
+        "coll_free": false,
+        "e2e_sr": false,
+        "tilt_deg": 0.011563138517545507,
+        "other_disp_m": 0.16345792563526818
+      },
+      {
+        "ep": 16,
+        "target": "006_mustard_bottle",
+        "pick_sr": true,
+        "place_stable": false,
+        "coll_free": true,
+        "e2e_sr": false,
+        "tilt_deg": 90.21045939948254,
+        "other_disp_m": 0.032727363177188676
+      },
+      {
+        "ep": 17,
+        "target": "065-a_cups",
+        "pick_sr": true,
+        "place_stable": true,
+        "coll_free": true,
+        "e2e_sr": true,
+        "tilt_deg": 0.024080490459080426,
+        "other_disp_m": 0.0001646589946668636
+      },
+      {
+        "ep": 18,
+        "target": "006_mustard_bottle",
+        "pick_sr": false,
+        "place_stable": false,
+        "coll_free": true,
+        "e2e_sr": false,
+        "tilt_deg": 90.38508228682231,
+        "other_disp_m": 0.01634843386548319
+      },
+      {
+        "ep": 19,
+        "target": "010_potted_meat_can",
+        "pick_sr": true,
+        "place_stable": true,
+        "coll_free": true,
+        "e2e_sr": true,
+        "tilt_deg": 0.4205893227159786,
+        "other_disp_m": 0.005896343686132903
+      },
+      {
+        "ep": 20,
+        "target": "008_pudding_box",
+        "pick_sr": true,
+        "place_stable": true,
+        "coll_free": true,
+        "e2e_sr": true,
+        "tilt_deg": 0.016374033730823658,
+        "other_disp_m": 1.1410465821749577e-05
+      },
+      {
+        "ep": 21,
+        "target": "065-a_cups",
+        "pick_sr": true,
+        "place_stable": true,
+        "coll_free": true,
+        "e2e_sr": true,
+        "tilt_deg": 0.012066873392885775,
+        "other_disp_m": 0.00016190971401173107
+      },
+      {
+        "ep": 22,
+        "target": "008_pudding_box",
+        "pick_sr": true,
+        "place_stable": true,
+        "coll_free": true,
+        "e2e_sr": true,
+        "tilt_deg": 0.006586449012966517,
+        "other_disp_m": 0.015254176890822653
+      },
+      {
+        "ep": 23,
+        "target": "010_potted_meat_can",
+        "pick_sr": false,
+        "place_stable": false,
+        "coll_free": true,
+        "e2e_sr": false,
+        "tilt_deg": 0.8157501644929117,
+        "other_disp_m": 0.007381331367092829
       }
     ]
   }

@@ -54,7 +54,7 @@ def run_nbv_ablation(num_episodes: int = 12, num_objects: int = 6):
     gen = GaussianGraspGenerator(use_surface_normals=True, use_ellipsoid_sdf=True)
     nbv = ActiveNBVPlanner(num_sectors=12, radius=0.52, elev_deg=38.0)
 
-    methods = ["front_2_only", "front_2_rand2", "front_2_nbv2"]
+    methods = ["front_2_only", "front_2_rand2", "front_2_viewgap2", "front_2_nbv2"]
     records = {m: [] for m in methods}
     t_all = time.time()
 
@@ -87,21 +87,28 @@ def run_nbv_ablation(num_episodes: int = 12, num_objects: int = 6):
             gs_r2 = build_surface_gs_from_scan(scan_r2, iters=450, flatness_weight=0.15)
             n_gs_r2 = int(gs_r2.get_object_mask(target_aid).sum())
 
-            # +2 Active NBV views selected from 3DGS opacity/flatness/coverage uncertainty!
+            # +2 Pure Geometric Max-View-Gap NBV views (ignores 3DGS opacity/flatness/sparsity)
             obs_cams = scan_4["c2w_list"][:, :3, 3]
+            vg_eyes, vg_info = nbv.select_viewgap_eyes(gs_4, target_aid, obs_cams, num_views=2)
+            scan_vg = _merge_scans(scan_4, u.scan_custom_eyes(vg_eyes, target=vg_info["center"]))
+            gs_vg = build_surface_gs_from_scan(scan_vg, iters=450, flatness_weight=0.15)
+            n_gs_vg = int(gs_vg.get_object_mask(target_aid).sum())
+
+            # +2 Active NBV views selected from 3DGS opacity/flatness/coverage uncertainty!
             nbv_eyes, unc_info = nbv.select_nbv_eyes(gs_4, target_aid, obs_cams, num_views=2)
             scan_n2 = _merge_scans(scan_4, u.scan_custom_eyes(nbv_eyes, target=unc_info["center"]))
             gs_n2 = build_surface_gs_from_scan(scan_n2, iters=450, flatness_weight=0.15)
             n_gs_n2 = int(gs_n2.get_object_mask(target_aid).sum())
 
             print(
-                f"\n[NBV Ep {ep:02d}/{num_episodes:02d}] target={t_name:20s} | target_gs: 4v={n_gs_4} -> rand2={n_gs_r2} -> nbv2={n_gs_n2} (init_unc={unc_info['mean_uncertainty']:.2f})",
+                f"\n[NBV Ep {ep:02d}/{num_episodes:02d}] target={t_name:20s} | target_gs: 2v={n_gs_4} -> rand2={n_gs_r2} -> vg2={n_gs_vg} -> nbv2={n_gs_n2} (init_unc={unc_info['mean_uncertainty']:.2f})",
                 flush=True,
             )
 
             maps = {
                 "front_2_only": (gs_4, n_gs_4),
                 "front_2_rand2": (gs_r2, n_gs_r2),
+                "front_2_viewgap2": (gs_vg, n_gs_vg),
                 "front_2_nbv2": (gs_n2, n_gs_n2),
             }
             for m in methods:

@@ -146,9 +146,10 @@ def _antipodal_on_pointcloud(
     app_all = (ct * z0[:, None, :] + st * x0[:, None, :]).reshape(-1, 3)
     bino_all = base_bino[:, None, :].expand(-1, len(tilts), -1).reshape(-1, 3)
     pos_all = base_pos[:, None, :].expand(-1, len(tilts), -1).reshape(-1, 3)
+    w_all = base_w[:, None].expand(-1, len(tilts)).reshape(-1)
     anti_all = base_anti[:, None].expand(-1, len(tilts)).reshape(-1)
     ka = app_all[:, 2] <= -0.45
-    app_all, bino_all, pos_all, anti_all = app_all[ka], bino_all[ka], pos_all[ka], anti_all[ka]
+    app_all, bino_all, pos_all, w_all, anti_all = app_all[ka], bino_all[ka], pos_all[ka], w_all[ka], anti_all[ka]
     if len(pos_all) == 0:
         return []
 
@@ -194,7 +195,7 @@ def _antipodal_on_pointcloud(
     score = 2.0 * anti_all + 1.5 * (-app_all[:, 2]) - 9.0 * d_com - 2.5 * torch.log1p(coll) - 3.0 * torch.log1p(self_hit) - t_pen
 
     order = torch.argsort(score, descending=True).cpu().numpy()
-    pos_np, app_np, bino_np, x_np, sc_np = pos_all.cpu().numpy(), app_all.cpu().numpy(), bino_all.cpu().numpy(), x_all.cpu().numpy(), score.cpu().numpy()
+    pos_np, app_np, bino_np, x_np, w_np, sc_np = pos_all.cpu().numpy(), app_all.cpu().numpy(), bino_all.cpu().numpy(), x_all.cpu().numpy(), w_all.cpu().numpy(), score.cpu().numpy()
     diverse = []
     for i in order:
         p_i, a_i = pos_np[i].astype(np.float64), app_np[i].astype(np.float64)
@@ -203,7 +204,7 @@ def _antipodal_on_pointcloud(
                 GraspCandidate(
                     position=p_i, approach=a_i,
                     binormal=bino_np[i].astype(np.float64), axis=x_np[i].astype(np.float64),
-                    width=0.08, score=float(sc_np[i]), geom_score=float(sc_np[i]), method=method_name,
+                    width=float(np.clip(w_np[i] + 0.016, 0.02, 0.08)), score=float(sc_np[i]), geom_score=float(sc_np[i]), method=method_name,
                 )
             )
         if len(diverse) >= top_k:

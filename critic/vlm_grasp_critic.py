@@ -123,6 +123,85 @@ class CounterfactualVLMCritic:
             "raw": raw_txt,
         }
 
+    def rank_grasps_2d_overlay(
+        self,
+        rgb_img: np.ndarray,
+        K: np.ndarray,
+        c2w: np.ndarray,
+        candidates: List[GraspCandidate],
+        task_instruction: str,
+        max_k: int = 4,
+    ) -> Tuple[List[GraspCandidate], np.ndarray, Dict]:
+        """PIVOT / MOKA-style 2D Visual-Prompt Baseline: project candidate 6-DoF grasps as numbered 2D markers
+        onto the observed front RGB frame (NO 3DGS counterfactual gripper rendering)."""
+        import cv2
+        t0 = time.time()
+        if not candidates:
+            return [], None, {"render_ms": 0.0, "vlm_ms": 0.0, "best_id": 0, "raw": ""}
+        pool = list(candidates[:max_k])
+        w2c = np.linalg.inv(c2w.astype(np.float64))
+        R, t = w2c[:3, :3], w2c[:3, 3]
+        H, W = rgb_img.shape[:2]
+        canvas = rgb_img.copy()
+
+        def _proj(pt3: np.ndarray):
+            pc = R @ pt3 + t
+            if pc[2] <= 0.05:
+                return None
+            uv = K @ pc
+            return (int(round(uv[0] / uv[2])), int(round(uv[1] / uv[2])))
+
+        colors = [(239, 68, 68), (34, 197, 94), (59, 130, 246), (234, 179, 8)]
+        pts_2d = []
+        for k, cand in enumerate(pool):
+            col = colors[k % len(colors)]
+            p_c = _proj(cand.position)
+            p_l = _proj(cand.position + 0.036 * cand.binormal)
+            p_r = _proj(cand.position - 0.036 * cand.binormal)
+            p_a = _proj(cand.position - 0.065 * cand.approach)
+            if p_c is not None:
+                pts_2d.append(p_c)
+                if p_l is not None and p_r is not None:
+                    cv2.line(canvas, p_l, p_r, col, 3, cv2.LINE_AA)
+                    cv2.circle(canvas, p_l, 4, col, -1)
+                    cv2.circle(canvas, p_r, 4, col, -1)
+                if p_a is not None:
+                    cv2.arrowedLine(canvas, p_a, p_c, col, 2, cv2.LINE_AA, tipLength=0.25)
+                # Numbered circle badge (#1..#K)
+                tx, ty = int(np.clip(p_c[0] + 10, 14, W - 36)), int(np.clip(p_c[1] - 10, 22, H - 10))
+                cv2.circle(canvas, (tx, ty), 14, (15, 23, 42), -1)
+                cv2.circle(canvas, (tx, ty), 14, col, 2)
+                cv2.putText(canvas, f"{k + 1}", (tx - 6, ty + 6), cv2.FONT_HERSHEY_SIMPLEX, 0.58, (255, 255, 255), 2, cv2.LINE_AA)
+
+        # Crop tightly around the projected grasps for fair resolution with close-up counterfactual grids
+        if pts_2d:
+            xs = [p[0] for p in pts_2d]
+            ys = [p[1] for p in pts_2d]
+            cx, cy = int(np.mean(xs)), int(np.mean(ys))
+            rad = max(130, int(max(max(xs) - min(xs), max(ys) - min(ys)) * 1.4))
+            x0, x1 = max(0, cx - rad), min(W, cx + rad)
+            y0, y1 = max(0, cy - rad), min(H, cy + rad)
+            crop = cv2.resize(canvas[y0:y1, x0:x1], (480, 480), interpolation=cv2.INTER_CUBIC)
+        else:
+            crop = cv2.resize(canvas, (480, 480), interpolation=cv2.INTER_AREA)
+
+        render_ms = (time.time() - t0) * 1000.0
+        prompt = (
+            f"You are inspecting {len(pool)} candidate robot grasps numbered 1 to {len(pool)} overlaid as 2D colored arrows "
+            f"and jaw-width bars on an RGB camera image.\n"
+            f"Task requirement: {task_instruction}\n"
+            f"Choose the single best candidate number (1 to {len(pool)}) whose marked jaw bar lands cleanly on the requested part.\n"
+            f'Reply ONLY with JSON: {{"best_id": <int>, "reason": "<short reason>"}}'
+        )
+        best_idx, raw_txt, vlm_ms = self._query_grid(crop, prompt, k_max=len(pool))
+        reranked = [pool[best_idx]] + [c for i, c in enumerate(pool) if i != best_idx] + list(candidates[max_k:])
+        return reranked, crop, {
+            "render_ms": render_ms,
+            "vlm_ms": vlm_ms,
+            "best_id": best_idx + 1,
+            "raw": raw_txt,
+        }
+
     def rank_placements(
         self,
         renderer: CounterfactualRenderer,
@@ -234,6 +313,38 @@ class ActiveNBVPlanner:
             "sector_scores": sector_scores,
             "center": center,
         }
+
+    def select_viewgap_eyes(
+        self,
+        gs_map: SurfaceGSMap,
+        target_obj_id: int,
+        observed_cam_positions: np.ndarray,
+        num_views: int = 2,
+    ) -> Tuple[List[np.ndarray], Dict]:
+        """Pure geometric Max-Angular-Gap NBV baseline (ignores 3DGS opacity, flatness, and surface sparsity)."""
+        mask = gs_map.get_object_mask(target_obj_id, min_opacity=0.12)
+        pts = gs_map.xyz[mask]
+        center = np.median(pts, axis=0) if len(pts) >= 10 else np.zeros(3)
+        azs = np.linspace(0.0, 2.0 * np.pi, self.num_sectors, endpoint=False)
+        cam_xy = observed_cam_positions[:, :2] - center[None, :2]
+        cam_azs = list(np.arctan2(cam_xy[:, 1], cam_xy[:, 0]))
+        chosen_eyes = []
+        for _ in range(num_views):
+            gaps = [
+                float(np.abs(np.arctan2(np.sin(az - np.array(cam_azs)), np.cos(az - np.array(cam_azs)))).min())
+                for az in azs
+            ]
+            best_i = int(np.argmax(gaps))
+            az = float(azs[best_i])
+            cam_azs.append(az)
+            eye = center + self.radius * np.array([
+                np.cos(self.elev_rad) * np.cos(az),
+                np.cos(self.elev_rad) * np.sin(az),
+                np.sin(self.elev_rad),
+            ], dtype=np.float64)
+            eye[2] = max(eye[2], 0.26)
+            chosen_eyes.append(eye)
+        return chosen_eyes, {"center": center}
 
     def select_nbv_eyes(
         self,

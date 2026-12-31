@@ -34,6 +34,8 @@ from baselines import (
     synthesize_gpd_baseline,
     synthesize_single_view_rgbd_baseline,
     synthesize_mv_pc_baseline,
+    synthesize_contact_graspnet_sv,
+    synthesize_contact_graspnet_gs,
 )
 from grasp import GaussianGraspGenerator
 
@@ -51,6 +53,8 @@ def run_benchmark(
             "rgbd_single_view",
             "gpd_target_pc",
             "graspsplats_gpd",
+            "contact_graspnet_sv",
+            "contact_graspnet_gs",
             "mv_pc_o3d_normals",
             "ours_no_sdf",
             "ours_no_normals",
@@ -104,6 +108,10 @@ def run_benchmark(
                     cands, plan_ms = synthesize_gpd_baseline(gs_map, target_aid, top_k=8, scene_collision_aware=False)
                 elif m == "graspsplats_gpd":
                     cands, plan_ms = synthesize_gpd_baseline(gs_map, target_aid, top_k=8, scene_collision_aware=True)
+                elif m == "contact_graspnet_sv":
+                    cands, plan_ms = synthesize_contact_graspnet_sv(scan, target_aid, top_k=8)
+                elif m == "contact_graspnet_gs":
+                    cands, plan_ms = synthesize_contact_graspnet_gs(gs_map, scan, target_aid, top_k=8)
                 elif m == "ours_no_sdf":
                     cands, plan_ms = gen_no_sdf.synthesize(gs_map, target_aid, top_k=8)
                 elif m == "ours_no_normals":
