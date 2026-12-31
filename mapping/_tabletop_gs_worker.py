@@ -59,10 +59,18 @@ def _voxel_init_from_rgbd(
     v_dir = (ys - cy) / fy
 
     pts_l, rgb_l, oid_l, vdir_l = [], [], [], []
-    # Keep full 1x pixel density on foreground objects (z > 0.005m) and 2x stride on flat table
+    # Keep full 1x pixel density on foreground objects (z > 0.005m) and 2x stride on flat table,
+    # rejecting standard RGB-D depth-discontinuity flying pixels along object silhouettes (|grad D| > 2.5cm).
     for vi in range(V):
         d = depths[vi]
-        valid = (d > 0.08) & (d < 1.50)
+        d_pad = np.pad(d, 1, mode="edge")
+        d_jump = np.maximum.reduce([
+            np.abs(d - d_pad[:-2, 1:-1]),
+            np.abs(d - d_pad[2:, 1:-1]),
+            np.abs(d - d_pad[1:-1, :-2]),
+            np.abs(d - d_pad[1:-1, 2:]),
+        ])
+        valid = (d > 0.08) & (d < 1.50) & (d_jump <= 0.025)
         if not np.any(valid):
             continue
         z = d[valid]
@@ -197,7 +205,21 @@ def run_optimize(in_npz: str, out_npz: str, iters: int = 240, flatness_weight: f
     V, H, W, _ = rgbs.shape
     device = torch.device("cuda")
 
-    pts0, rgb0, oid0, vdir0 = _voxel_init_from_rgbd(rgbs, depths, seg_ids, K, c2w_list)
+    # Reject standard RGB-D depth-discontinuity flying pixels along object silhouettes (|grad D| > 2.5cm)
+    # consistently for both voxel initialization and depth supervision (keeps RGB supervision intact).
+    clean_depths = depths.copy()
+    for vi in range(V):
+        d = clean_depths[vi]
+        d_pad = np.pad(d, 1, mode="edge")
+        d_jump = np.maximum.reduce([
+            np.abs(d - d_pad[:-2, 1:-1]),
+            np.abs(d - d_pad[2:, 1:-1]),
+            np.abs(d - d_pad[1:-1, :-2]),
+            np.abs(d - d_pad[1:-1, 2:]),
+        ])
+        clean_depths[vi] = np.where((d > 0.08) & (d_jump <= 0.025), d, 0.0)
+
+    pts0, rgb0, oid0, vdir0 = _voxel_init_from_rgbd(rgbs, clean_depths, seg_ids, K, c2w_list)
     N = len(pts0)
     is_fg = pts0[:, 2] > 0.003
     if flatness_weight > 0.0:
@@ -244,7 +266,7 @@ def run_optimize(in_npz: str, out_npz: str, iters: int = 240, flatness_weight: f
     bg = torch.tensor([0.08, 0.08, 0.09], dtype=torch.float32, device=device)
 
     gt_rgbs = [torch.tensor(rgbs[i], dtype=torch.float32, device=device).permute(2, 0, 1) / 255.0 for i in range(V)]
-    gt_depths = [torch.tensor(depths[i], dtype=torch.float32, device=device) for i in range(V)]
+    gt_depths = [torch.tensor(clean_depths[i], dtype=torch.float32, device=device) for i in range(V)]
     view_mats = []
     full_mats = []
     cam_centers = []

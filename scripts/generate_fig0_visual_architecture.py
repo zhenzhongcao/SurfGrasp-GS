@@ -37,7 +37,50 @@ from critic.counterfactual_renderer import _look_at_w2c, make_franka_gripper_gau
 from scripts.eval_suite2_parts import PART_SPECS
 
 FIG_DIR = os.path.join(REPO_ROOT, "assets", "figures")
+DOCS_FIG_DIR = os.path.join(REPO_ROOT, "docs", "assets", "figures")
+IEEE_FIG_DIR = "/home/czl/Downloads/SurfGrasp_GS_IEEE/figures"
 os.makedirs(FIG_DIR, exist_ok=True)
+os.makedirs(DOCS_FIG_DIR, exist_ok=True)
+os.makedirs(IEEE_FIG_DIR, exist_ok=True)
+
+
+def _draw_wireframe_gripper(img: np.ndarray, cand, w2c: np.ndarray, fx: float, fy: float, cx: float, cy: float,
+                            col_rgb, dashed: bool = False) -> np.ndarray:
+    """Project exact-scale 3D parallel-jaw gripper wireframe with crisp white halo (no flat unshaded blob!)."""
+    out = img.copy()
+    T = cand.as_tcp_matrix()
+    w_h = max(0.028, min(0.042, float(getattr(cand, "width", 0.078)) * 0.5))
+
+    def _proj(pts_w):
+        pc = (w2c[:3, :3] @ np.asarray(pts_w, dtype=np.float64).T).T + w2c[:3, 3]
+        us = fx * pc[:, 0] / np.maximum(pc[:, 2], 1e-4) + cx
+        vs = fy * pc[:, 1] / np.maximum(pc[:, 2], 1e-4) + cy
+        return np.stack([us, vs], axis=-1).astype(np.int32)
+
+    segs = [
+        ([0, -w_h, 0.012], [0, -w_h, -0.052]),
+        ([0, +w_h, 0.012], [0, +w_h, -0.052]),
+        ([0, -w_h, -0.052], [0, +w_h, -0.052]),
+        ([0, 0.0, -0.052], [0, 0.0, -0.095]),
+    ]
+    for p0_l, p1_l in segs:
+        uv = _proj([T[:3, :3] @ np.array(p0_l) + T[:3, 3], T[:3, :3] @ np.array(p1_l) + T[:3, 3]])
+        pt0, pt1 = tuple(uv[0]), tuple(uv[1])
+        if dashed:
+            for di in range(0, 6, 2):
+                t0, t1 = di / 6.0, min(1.0, (di + 1.2) / 6.0)
+                q0 = (int(pt0[0] + t0 * (pt1[0] - pt0[0])), int(pt0[1] + t0 * (pt1[1] - pt0[1])))
+                q1 = (int(pt0[0] + t1 * (pt1[0] - pt0[0])), int(pt0[1] + t1 * (pt1[1] - pt0[1])))
+                cv2.line(out, q0, q1, (255, 255, 255), 8, cv2.LINE_AA)
+                cv2.line(out, q0, q1, col_rgb, 4, cv2.LINE_AA)
+        else:
+            cv2.line(out, pt0, pt1, (255, 255, 255), 9, cv2.LINE_AA)
+            cv2.line(out, pt0, pt1, col_rgb, 5, cv2.LINE_AA)
+    for sgn in (-1.0, 1.0):
+        uv = tuple(_proj([T[:3, :3] @ np.array([0.0, sgn * w_h, 0.004]) + T[:3, 3]])[0])
+        cv2.circle(out, uv, 7, (255, 255, 255), -1, cv2.LINE_AA)
+        cv2.circle(out, uv, 5, col_rgb, -1, cv2.LINE_AA)
+    return out
 
 
 def _render_raw_3dgs_view(ren: CounterfactualRenderer, gs_map: SurfaceGSMap, w2c: np.ndarray) -> np.ndarray:
@@ -170,17 +213,31 @@ def collect_real_visual_assets():
             coll_cand.position = cands_safe[0].position + 0.055 * d_vec
             coll_cand.collision_free = False
 
-        # True EMERALD GREEN safe gripper (matches caption!) vs CRIMSON RED colliding gripper
-        gs_both = _implant_colored_gripper(gs_ours, coll_cand, pad_rgb=(0.98, 0.18, 0.18), body_rgb=(0.82, 0.12, 0.16))
-        gs_both = _implant_colored_gripper(gs_both, cands_safe[0], pad_rgb=(0.06, 0.96, 0.42), body_rgb=(0.06, 0.72, 0.34))
-        eye_sdf = t_pos + np.array([0.26, -0.24, 0.27])
-        w2c_sdf = _look_at_w2c(eye_sdf, t_pos + np.array([0.0, 0.0, 0.03]))
-        assets["sdf_red_green"] = _crop_center(_render_raw_3dgs_view(ren, gs_both, w2c_sdf), 0.86, 0.86)
+        # Crisp 3D-projected parallel-jaw wireframes (Emerald Solid = Safe, Crimson Dashed = Rejected) + clutter ellipsoid rings!
+        eye_sdf = t_pos + np.array([0.25, -0.23, 0.25])
+        w2c_sdf = _look_at_w2c(eye_sdf, t_pos + np.array([0.0, 0.0, 0.025]))
+        im_sdf = _render_raw_3dgs_view(ren, gs_ours, w2c_sdf)
+        # Draw subtle translucent cyan/amber ellipsoid rings on nearby clutter objects
+        ov = im_sdf.copy()
+        for k_aid, m_k in meta0.items():
+            if k_aid == aid0:
+                continue
+            pk = np.asarray(m_k["position"], dtype=np.float64)
+            pc_k = w2c_sdf[:3, :3] @ pk + w2c_sdf[:3, 3]
+            if pc_k[2] > 0.08:
+                uk = int(ren.fx * pc_k[0] / pc_k[2] + ren.W * 0.5)
+                vk = int(ren.fy * pc_k[1] / pc_k[2] + ren.H * 0.5)
+                if 10 < uk < ren.W - 10 and 10 < vk < ren.H - 10:
+                    cv2.ellipse(ov, (uk, vk), (34, 22), -12, 0, 360, (245, 158, 11), 2, cv2.LINE_AA)
+        im_sdf = cv2.addWeighted(ov, 0.72, im_sdf, 0.28, 0)
+        im_sdf = _draw_wireframe_gripper(im_sdf, coll_cand, w2c_sdf, ren.fx, ren.fy, ren.W * 0.5, ren.H * 0.5, (220, 38, 38), dashed=True)
+        im_sdf = _draw_wireframe_gripper(im_sdf, cands_safe[0], w2c_sdf, ren.fx, ren.fy, ren.W * 0.5, ren.H * 0.5, (16, 185, 129), dashed=False)
+        assets["sdf_red_green"] = _crop_center(im_sdf, 0.88, 0.88)
 
-        # Stage 4a: Live Franka PhysX clean lift on Ep 0
+        # Stage 4a: Live Franka PhysX clean lift on Ep 0 (generous top headroom so lifted box/gripper never clips!)
         env.reset(seed=0)
         _, snaps_lift = u.execute_grasp(cands_safe[0], target_actor_id=aid0, capture_snapshots=True)
-        assets["physx_lift"] = _crop_center(snaps_lift.get("lifted", snaps_lift["before"]), 0.86, 0.82)
+        assets["physx_lift"] = _crop_center(snaps_lift.get("lifted", snaps_lift["before"]), 0.94, 0.92)
 
         # Stage 4c (Active NBV loop): Real 2-view stereo backside hole -> +2 NBV completed backside!
         seed_nbv = 300
@@ -238,13 +295,15 @@ def collect_real_visual_assets():
         best_idx = max(0, min(3, int(info_mug["best_id"]) - 1))
         tiles = []
         for idx in range(4):
-            im = cv2.resize(_crop_center(frames_mug[idx][0], 0.84, 0.84), (200, 150), interpolation=cv2.INTER_AREA)
+            im = cv2.resize(_crop_center(frames_mug[idx][0], 0.94, 0.94), (200, 150), interpolation=cv2.INTER_AREA)
             is_best = (idx == best_idx)
             bcol = (16, 185, 129) if is_best else (148, 163, 184)
-            cv2.rectangle(im, (0, 0), (199, 149), bcol, 5 if is_best else 2)
-            cv2.rectangle(im, (5, 5), (56 if is_best else 42, 28), (6, 95, 70) if is_best else (15, 23, 42), -1)
+            cv2.rectangle(im, (0, 0), (199, 149), bcol, 7 if is_best else 2)
+            # Place badge cleanly in bottom-left corner so it never overlaps the top of the gripper!
+            bw = 66 if is_best else 42
+            cv2.rectangle(im, (5, 120), (5 + bw, 144), (6, 95, 70) if is_best else (15, 23, 42), -1)
             lbl = f"#{idx+1} OK" if is_best else f"#{idx+1}"
-            cv2.putText(im, lbl, (9, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 255, 255), 1, cv2.LINE_AA)
+            cv2.putText(im, lbl, (10, 137), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (255, 255, 255), 1, cv2.LINE_AA)
             tiles.append(im)
         assets["cf_grid_2x2"] = np.vstack([np.hstack([tiles[0], tiles[1]]), np.hstack([tiles[2], tiles[3]])])
     finally:
@@ -306,7 +365,7 @@ def compose_visual_architecture(assets: dict):
                 fontsize=9.6, fontweight="bold", color="white", zorder=3)
         if badge:
             ax.text(x + w / 2, y + 0.024, badge, ha="center", va="center",
-                    fontsize=8.0, fontweight="bold", color=title_bg, zorder=3)
+                    fontsize=8.6, fontweight="bold", color=title_bg, zorder=3)
 
     def place_img(img, x, y, w, h, caption="", cap_col="#0f172a", border="#cbd5e1", lw=1.3, inside_pill=False):
         sub = fig.add_axes([x, y, w, h], zorder=4)
@@ -363,8 +422,8 @@ def compose_visual_architecture(assets: dict):
     ax_s.plot(xs_c, -0.18 * xs_c**2 - 0.10, color="#94a3b8", lw=2.0, ls="--")
     ax_s.add_patch(Ellipse((0.0, -0.10), width=1.45, height=0.28, angle=-6, facecolor="#38bdf8", alpha=0.55, edgecolor="#0284c7", lw=2.0))
     ax_s.annotate("", xy=(0.08, 0.90), xytext=(0.0, -0.07), arrowprops=dict(arrowstyle="-|>", color="#059669", lw=2.6))
-    ax_s.text(0.16, 0.62, r"$\mathbf{n}_i\!=\!\mathbf{v}_{\min}$", fontsize=8.8, fontweight="bold", color="#047857")
-    ax_s.text(0.0, -0.52, r"$s_{\min}\!\ll\!s_{\mathrm{mid}},s_{\max}$", ha="center", fontsize=8.0, fontweight="bold", color="#0369a1")
+    ax_s.text(0.16, 0.62, r"$\mathbf{n}_i\!=\!\mathbf{v}_{\min}$", fontsize=9.2, fontweight="bold", color="#047857")
+    ax_s.text(0.0, -0.52, r"$s_{\min}\!\ll\!s_{\mathrm{mid}},s_{\max}$", ha="center", fontsize=8.6, fontweight="bold", color="#0369a1")
     ax_s.text(0.5, 0.04, "Analytic Surfel", transform=ax_s.transAxes, ha="center", va="bottom",
               fontsize=7.6, fontweight="bold", color="white",
               bbox=dict(boxstyle="round,pad=0.22", facecolor="#0369a1", alpha=0.88, edgecolor="none"))
@@ -388,17 +447,17 @@ def compose_visual_architecture(assets: dict):
     card(0.638, ym, 0.178, hm, "3. Counterfactual VLM", "#6d28d9", "#7c3aed", bg="#f5f3ff",
          badge="Zero-Shot Qwen3-VL-2B")
     place_img(assets["cf_grid_2x2"], 0.647, 0.460, 0.160, 0.430, "", "#6d28d9", border="#8b5cf6", lw=1.6)
-    ax.text(0.727, 0.425, "Implant Gripper / Object -> Render", ha="center", va="center",
-            fontsize=7.7, fontweight="bold", color="#5b21b6", zorder=5)
+    ax.text(0.727, 0.425, "Implant Gripper / Object → Render", ha="center", va="center",
+            fontsize=7.9, fontweight="bold", color="#5b21b6", zorder=5)
     ax.text(0.727, 0.375, "Part-Acc 70.8% | Stable 83.3%", ha="center", va="center",
-            fontsize=7.7, fontweight="bold", color="#4c1d95",
+            fontsize=7.9, fontweight="bold", color="#4c1d95",
             bbox=dict(boxstyle="round,pad=0.22", facecolor="#ede9fe", edgecolor="#8b5cf6", lw=1.0), zorder=5)
 
     # =========================================================================
-    # STAGE 4: Closed-Loop PhysX Execution (x: 0.836 .. 0.990)
+    # STAGE 4: Closed-Loop Sim & Real Execution (x: 0.836 .. 0.990)
     # =========================================================================
-    card(0.836, ym, 0.154, hm, "4. PhysX Execution", "#b45309", "#d97706", bg="#fffbeb",
-         badge="Clean-SR 86.7% | Tilt 4.5°")
+    card(0.836, ym, 0.154, hm, "4. Closed-Loop Exec.", "#b45309", "#d97706", bg="#fffbeb",
+         badge="Sim 86.7% | Real #1")
     place_img(assets["physx_lift"],  0.844, 0.635, 0.138, 0.255, "Cluttered Lift", "#047857", border="#10b981", lw=1.5, inside_pill=True)
     place_img(assets["physx_place"], 0.844, 0.365, 0.138, 0.250, "2.0s Upright Settle", "#b45309", border="#f59e0b", lw=1.5, inside_pill=True)
 
@@ -407,37 +466,38 @@ def compose_visual_architecture(assets: dict):
         arrow(xa, 0.64, xb, 0.64, col="#334155", lw=2.4)
 
     # =========================================================================
-    # BOTTOM FEEDBACK LOOP: Uncertainty-Guided Active NBV (y: 0.02 .. 0.245)
+    # BOTTOM FEEDBACK LOOP: Uncertainty-Guided Active NBV (y: 0.02 .. 0.245, balanced layout)
     # =========================================================================
     ax.add_patch(FancyBboxPatch(
-        (0.165, 0.020), 0.651, 0.225, boxstyle="round,pad=0.004,rounding_size=0.014",
+        (0.165, 0.020), 0.825, 0.225, boxstyle="round,pad=0.004,rounding_size=0.014",
         facecolor="#fdf2f8", edgecolor="#db2777", linewidth=1.6, linestyle="--", zorder=1
     ))
-    ax.text(0.180, 0.205, "Active NBV Loop (Occluded Backside Recovery)", ha="left", va="center",
-            fontsize=9.4, fontweight="bold", color="#9d174d", zorder=3)
-    ax.text(0.180, 0.132, "Score next views via 3DGS\nopacity, flatness & view sparsity",
-            ha="left", va="center", fontsize=8.1, color="#831843", zorder=3)
-    ax.text(0.180, 0.058, "+66.6% Target GS | 90% Coll-Free", ha="left", va="center",
-            fontsize=8.0, fontweight="bold", color="#be185d",
-            bbox=dict(boxstyle="round,pad=0.24", facecolor="#fce7f3", edgecolor="#f472b6", lw=1.0), zorder=3)
+    ax.text(0.184, 0.205, "Active NBV Loop (Occluded Backside Recovery)", ha="left", va="center",
+            fontsize=9.8, fontweight="bold", color="#9d174d", zorder=3)
+    ax.text(0.184, 0.132, "Score 12 azimuth sectors via 3DGS\nopacity, flatness & view sparsity",
+            ha="left", va="center", fontsize=8.5, color="#831843", zorder=3)
+    ax.text(0.184, 0.058, "+66.6% Target GS  |  90.0% Coll-Free", ha="left", va="center",
+            fontsize=8.3, fontweight="bold", color="#be185d",
+            bbox=dict(boxstyle="round,pad=0.26", facecolor="#fce7f3", edgecolor="#f472b6", lw=1.0), zorder=3)
 
-    # Enlarged NBV backside comparison photos (+35% larger for instant visual pop!)
-    place_img(assets["nbv_before"], 0.405, 0.036, 0.170, 0.192, "2-View Occluded Backside", "#be185d", border="#f472b6", lw=1.6, inside_pill=True)
-    arrow(0.580, 0.132, 0.628, 0.132, col="#be185d", lw=2.4)
-    ax.text(0.604, 0.164, "+2 NBV", ha="center", va="center", fontsize=8.2, fontweight="bold", color="#be185d", zorder=5)
-    place_img(assets["nbv_after"],  0.633, 0.036, 0.170, 0.192, "+2 NBV Completed Backside", "#047857", border="#10b981", lw=1.7, inside_pill=True)
+    # Balanced enlarged NBV backside comparison photos filling right side cleanly!
+    place_img(assets["nbv_before"], 0.475, 0.036, 0.215, 0.192, "2-View Occluded Backside", "#be185d", border="#f472b6", lw=1.6, inside_pill=True)
+    arrow(0.696, 0.132, 0.752, 0.132, col="#be185d", lw=2.5)
+    ax.text(0.724, 0.166, "+2 NBV", ha="center", va="center", fontsize=8.6, fontweight="bold", color="#be185d", zorder=5)
+    place_img(assets["nbv_after"],  0.758, 0.036, 0.215, 0.192, "+2 NBV Completed Backside", "#047857", border="#10b981", lw=1.7, inside_pill=True)
 
     # Clean feedback arrows: Stage 1 -> Active NBV (down), Active NBV -> Input RGB-D (left curved)
     arrow(0.292, 0.296, 0.292, 0.250, col="#db2777", lw=2.2, ls="--")
     arrow(0.162, 0.132, 0.077, 0.295, col="#db2777", rad=-0.26, lw=2.2, ls="--")
-    ax.text(0.088, 0.155, "Acquire\n2 Views", ha="center", va="center", fontsize=7.9, fontweight="bold", color="#9d174d", zorder=5)
+    ax.text(0.088, 0.155, "Acquire\n2 Views", ha="center", va="center", fontsize=8.2, fontweight="bold", color="#9d174d", zorder=5)
 
-    out_png = os.path.join(FIG_DIR, "fig0_architecture.png")
-    out_pdf = os.path.join(FIG_DIR, "fig0_architecture.pdf")
-    fig.savefig(out_png, dpi=300)
-    fig.savefig(out_pdf)
+    for d in (FIG_DIR, DOCS_FIG_DIR, IEEE_FIG_DIR):
+        p_png = os.path.join(d, "fig0_architecture.png")
+        fig.savefig(p_png, dpi=300)
+        if d in (FIG_DIR, IEEE_FIG_DIR):
+            fig.savefig(os.path.join(d, "fig0_architecture.pdf"))
+        print(f"[Saved Restored+Polished Architecture] {p_png}", flush=True)
     plt.close(fig)
-    print(f"[Saved] {out_png} & {out_pdf}", flush=True)
 
 
 if __name__ == "__main__":

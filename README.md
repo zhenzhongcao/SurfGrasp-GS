@@ -24,8 +24,8 @@
 
 1. **Surface-Aligned Gaussian-Native 6-DoF Grasp Synthesis (`grasp/gaussian_native_grasp.py`)**
    - Extracts outward analytic surface normals directly from each surfel's canonical minimum-scale axis $v_{\min}$ weighted by opacity $\times$ flatness $(1 - s_{\min}/s_{\text{mid}})$, curbing real-sensor photometric normal drift (`47.5° → 35.0°`).
-   - Performs GPU-vectorized outermost pad-contact antipodal force-closure scoring (`~26.8–31.0 ms/scene`, **2.3×–6.8× faster** than 24-view Open3D point-cloud planning, **2.3×–2.7× faster** than NVIDIA GraspGen [ICRA'26], **9.6× faster** than Contact-GraspNet, and **15.3× faster** than C++ GPD).
-   - Evaluates an **Analytical Anisotropic Gaussian Ellipsoid-Gripper Collision SDF** across open fingers, palm housing, and descent sweep corridors with clutter-adaptive jaw clearance.
+   - Performs GPU-vectorized flatness-weighted outermost pad-contact antipodal force-closure scoring (`~31.0–58.6 ms/scene`, **2.9×–5.5× faster** than 24-view Open3D point-cloud planning, faster than NVIDIA GraspGen [ICRA'26], **7.5×–14× faster** than Contact-GraspNet, and **17× faster** than C++ GPD).
+   - Evaluates a bidirectional (clutter + target) **Analytical Anisotropic Gaussian Ellipsoid-Gripper Collision SDF** across open fingers, palm housing, and descent sweep corridors with 4-level clutter-adaptive jaw sweep.
 
 2. **3DGS Counterfactual Multi-View Rendering & Zero-Shot VLM Critic (`critic/counterfactual_renderer.py`, `critic/vlm_grasp_critic.py`)**
    - Implants exact-scale virtual Franka Panda gripper Gaussians (or transformed target `ObjectSplatState` placements) directly into the live 3DGS scene and renders unobstructed close-up multi-view grids in CUDA (`~2.5 ms/view`).
@@ -141,15 +141,15 @@ All canonical per-episode and per-object JSON logs are frozen in [`benchmarks/`]
 
 | Method | Coll-Free (%) | FC@0.6 (%) | Clean-FC (%) | FC-AP (%) | Top-3 Clean (%) | `test_novel` (CF / AP) | Plan (ms) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| Contact-GraspNet SV [ICRA'21] | 16.7 | 11.1 | 0.0 | 2.6 | 9.3 | 0.0 / 5.7 | 459.8 |
-| Contact-GraspNet 3DGS | 5.6 | 5.6 | 0.0 | 0.4 | 7.4 | 0.0 / 1.4 | 448.2 |
-| GraspSplats-protocol Scene GPD [CoRL'24] | 24.1 | 29.6 | 7.4 | 8.9 | 18.5 | 14.3 / 20.0 | 366.0 |
-| Official C++ GPD [IJRR'17] | 33.3 | 42.6 | 13.0 | 12.6 | 33.3 | 14.3 / 14.3 | 837.5 |
-| NVIDIA GraspGen SV [ICRA'26] | 66.7 | 44.4 | 22.2 | 18.5 | 27.8 | 28.6 / 28.6 | 73.7 |
-| NVIDIA GraspGen 3DGS [ICRA'26] | **74.1** | 38.9 | 22.2 | 20.0 | 33.3 | 28.6 / 28.6 | 71.1 |
-| Single-View RGB-D Antipodal | 48.1 | 38.9 | 29.6 | 25.9 | 44.4 | 21.4 / 21.4 | **17.9** |
-| 24-View Open3D-PC + KNN Normals | 57.4 | 40.7 | **37.0** | **33.3** | **57.4** | 21.4 / 24.3 | 181.6 |
-| **Ours (`SurfGrasp-GS v1.2`)** | 53.7 | **57.4** | 35.2 | 32.2 | 50.0 | **42.9 / 37.1** | 26.8 |
+| Contact-GraspNet SV [ICRA'21] | 11.1 | 18.5 | 1.9 | 3.0 | 7.4 | 7.1 / 10.0 | 465.2 |
+| Contact-GraspNet 3DGS | 9.3 | 22.2 | 5.6 | 4.1 | 9.3 | 21.4 / 14.3 | 442.4 |
+| Official C++ GPD [IJRR'17] | 18.5 | 42.6 | 7.4 | 6.7 | 20.4 | 14.3 / 15.7 | 1005.3 |
+| GraspSplats-protocol Scene GPD [CoRL'24] | 33.3 | 29.6 | 14.8 | 16.7 | 25.9 | 21.4 / 24.3 | 375.9 |
+| NVIDIA GraspGen SV [ICRA'26] | 59.3 | 48.1 | 24.1 | 20.4 | 29.6 | 28.6 / 24.3 | 71.0 |
+| NVIDIA GraspGen 3DGS [ICRA'26] | 68.5 | 48.1 | 29.6 | 24.8 | 38.9 | 21.4 / 22.9 | 67.8 |
+| Single-View RGB-D Antipodal | 48.1 | 38.9 | 29.6 | 25.9 | 44.4 | 21.4 / 21.4 | **17.7** |
+| 24-View Open3D-PC + KNN Normals | 57.4 | 40.7 | 37.0 | 33.3 | 57.4 | 21.4 / 24.3 | 169.9 |
+| **Ours (`SurfGrasp-GS`)** | **75.9** | **64.8** | **50.0** | **42.2** | **64.8** | **35.7 / 35.7** | 58.6 |
 
 ---
 

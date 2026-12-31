@@ -431,10 +431,10 @@ def generate_video3_real_realsense_4way(ren: CounterfactualRenderer):
                 f"Video 3: RealSense D435 {sc_name} | {sc_tag}",
                 f"Exact-CAD All Objects: Green=Pass | Red=Fail | {deg_arc:+d} deg",
                 [
-                    (p1, "Point-Cloud (Open3D-PC | 182 ms)",        (115, 74, 42), f"Scene Pass: {cnt['pc']}/{n_obj}",            (166, 49, 53), False),
-                    (p2, "3DGS-to-PC (GraspSplats-GPD | 366 ms)",   (45, 59, 72),  f"Scene Pass: {cnt['gs']}/{n_obj}",            (166, 49, 53), False),
+                    (p1, "Point-Cloud (Open3D-PC | 170 ms)",        (115, 74, 42), f"Scene Pass: {cnt['pc']}/{n_obj}",            (166, 49, 53), False),
+                    (p2, "3DGS-to-PC (GraspSplats-GPD | 376 ms)",   (45, 59, 72),  f"Scene Pass: {cnt['gs']}/{n_obj}",            (166, 49, 53), False),
                     (p3, "Learning / Diff. (GraspGen ICRA'26)",     (28, 56, 95),  f"Scene Pass: {cnt['gg']}/{n_obj}",            (166, 49, 53), False),
-                    (p4, "SurfGrasp-GS (Ours | 26.8 ms Exact-CAD)", (20, 108, 66), f"Scene Pass: {cnt['ours']}/{n_obj} (#1 Best)", (22, 98, 70),  True),
+                    (p4, "SurfGrasp-GS (Ours | 58.6 ms Exact-CAD)", (20, 108, 66), f"Scene Pass: {cnt['ours']}/{n_obj} (#1 Best)", (22, 98, 70),  True),
                 ],
             )
             all_frames.append(fr)

@@ -145,7 +145,7 @@ class GaussianGraspGenerator:
             d_c = torch.linalg.norm(p_mid - com[None, :], dim=-1)
             com_w = 1.5 if part_diverse else (3.0 if self.adaptive_width else 10.0)
             pair_rank = 2.4 * p_anti + 1.0 * p_conf - com_w * d_c - 0.6 * (p_w / self.max_width)
-            keep_n = min(260 if (part_diverse or self.adaptive_width) else 180, len(pair_rank))
+            keep_n = min(300 if (part_diverse or self.adaptive_width) else 180, len(pair_rank))
             top_p = torch.topk(pair_rank, k=keep_n).indices
             cand_pos_l.append(p_mid[top_p])
             cand_bino_l.append(p_u[top_p])
@@ -203,9 +203,9 @@ class GaussianGraspGenerator:
                 cand_w_l.append(torch.tensor(rim_w, dtype=torch.float32, device=dev))
                 cand_anti_l.append(torch.tensor(rim_anti, dtype=torch.float32, device=dev))
 
-        # Multi-station horizontal-slice supplement (only needed when antipodal pairs are sparse on ultra-flat items;
-        # in adaptive_width dense clutter, keep sup_anti=0 so fake-normal slices never override true surface-normal pairs!)
-        if (not self.adaptive_width) or (not cand_pos_l):
+        # Multi-station horizontal-slice supplement (guarantees recall on ultra-flat/thin items;
+        # in adaptive_width dense clutter, assign an honest neutral prior 0.50 so pad_anti evaluates all poses fairly!)
+        if True:
             xy_c = t_xyz[:, :2] - com[None, :2]
             cov2 = (xy_c.T @ xy_c) / max(len(xy_c), 1)
             eigvals, eigvecs = torch.linalg.eigh(cov2)
@@ -241,7 +241,7 @@ class GaussianGraspGenerator:
                             sup_pos.append(p_g)
                             sup_bino.append(b_g)
                             sup_w.append(max(w_loc, 0.010))
-                            sup_anti.append(0.75 if self.use_surface_normals else 0.50)
+                            sup_anti.append(0.50 if self.adaptive_width else (0.75 if self.use_surface_normals else 0.50))
             if sup_pos:
                 cand_pos_l.append(torch.stack(sup_pos, dim=0))
                 cand_bino_l.append(torch.stack(sup_bino, dim=0))
@@ -309,10 +309,15 @@ class GaussianGraspGenerator:
         # ------------------------------------------------------------------
         # Stage 3: Analytical Anisotropic Gaussian Ellipsoid-Gripper Collision SDF
         # ------------------------------------------------------------------
-        # Collect ALL non-target scene Gaussians (clutter + table) within 0.28m of target CoM
+        # Filter non-table clutter Gaussians BEFORE subsampling so tabletop points never starve neighbor geometry!
         all_xyz_np = gs_map.xyz
         d_scene = np.linalg.norm(all_xyz_np - com.cpu().numpy()[None, :], axis=1)
-        obs_m = (gs_map.obj_ids != int(target_obj_id)) & (gs_map.opacities >= self.min_opacity) & (d_scene < 0.28)
+        obs_m = (
+            (gs_map.obj_ids != int(target_obj_id))
+            & (gs_map.opacities >= self.min_opacity)
+            & (d_scene < 0.28)
+            & (all_xyz_np[:, 2] > self.table_z + 0.005)
+        )
         obs_pts_np = all_xyz_np[obs_m]
         obs_op_np = gs_map.opacities[obs_m]
         obs_q_np = gs_map.rot_q[obs_m]
@@ -393,7 +398,7 @@ class GaussianGraspGenerator:
         # ------------------------------------------------------------------
         # Stage 4: Unified Outermost Pad-Contact Force-Closure + True Cross-Section Width + Open-Finger Clearance
         # ------------------------------------------------------------------
-        t_sub_idx = np.linspace(0, len(t_xyz) - 1, min(len(t_xyz), 1000), dtype=int)
+        t_sub_idx = np.linspace(0, len(t_xyz) - 1, min(len(t_xyz), 1200), dtype=int)
         t_sub = t_xyz[t_sub_idx]
         t_sub_op = t_op[t_sub_idx]
         t_sub_nrm = t_nrm[t_sub_idx]
@@ -445,67 +450,92 @@ class GaussianGraspGenerator:
                 corr_span = torch.where(in_corr.any(dim=-1), torch.clamp(yc_hi - yc_lo, min=0.008, max=0.074), w_all[b0:b1])
                 eff_w[b0:b1] = torch.maximum(w_all[b0:b1], corr_span)
 
-            # 2) Unified Outermost Pad-Contact Analytic Force-Closure Score
+            # 2) Unified Outermost Pad-Contact Analytic Force-Closure Score (flatness-confidence-weighted)
             if self.use_surface_normals:
                 ny_loc = torch.einsum("kj,cj->ck", t_sub_nrm, Rg[:, :, 1])
-                w_conf = pinched.float() * t_sub_conf[None, :]
                 span_ok = span_y >= 0.008
                 left_mask = pinched & (qty <= (y_lo + 0.009))
                 right_mask = pinched & (qty >= (y_hi - 0.009))
-                # Use top-aligned wall normal (90th pct / soft-max) so flat top-face Gaussians never dilute wall normals!
-                l_align = torch.where(left_mask, -ny_loc, torch.full_like(ny_loc, -1.0))
-                r_align = torch.where(right_mask, +ny_loc, torch.full_like(ny_loc, -1.0))
-                c_left = torch.topk(l_align, k=min(4, l_align.shape[1]), dim=-1).values.mean(dim=-1)
-                c_right = torch.topk(r_align, k=min(4, r_align.shape[1]), dim=-1).values.mean(dim=-1)
                 has_both = span_ok & (left_mask.sum(dim=-1) >= 2) & (right_mask.sum(dim=-1) >= 2)
+                if self.adaptive_width:
+                    # Flatness-confidence-weighted patch normal average (eliminates extreme-value noise bias on real sensors!)
+                    wl = left_mask.float() * t_sub_conf[None, :]
+                    wr = right_mask.float() * t_sub_conf[None, :]
+                    wl_wall = wl * ((-ny_loc) > 0.25).float()
+                    wr_wall = wr * ((+ny_loc) > 0.25).float()
+                    wl_use = torch.where(wl_wall.sum(dim=-1, keepdim=True) > 0.5, wl_wall, wl)
+                    wr_use = torch.where(wr_wall.sum(dim=-1, keepdim=True) > 0.5, wr_wall, wr)
+                    c_left = (wl_use * (-ny_loc)).sum(dim=-1) / (wl_use.sum(dim=-1) + 1e-6)
+                    c_right = (wr_use * (+ny_loc)).sum(dim=-1) / (wr_use.sum(dim=-1) + 1e-6)
+                else:
+                    l_align = torch.where(left_mask, -ny_loc, torch.full_like(ny_loc, -1.0))
+                    r_align = torch.where(right_mask, +ny_loc, torch.full_like(ny_loc, -1.0))
+                    c_left = torch.topk(l_align, k=min(4, l_align.shape[1]), dim=-1).values.mean(dim=-1)
+                    c_right = torch.topk(r_align, k=min(4, r_align.shape[1]), dim=-1).values.mean(dim=-1)
                 pad_anti[b0:b1] = torch.where(has_both, torch.clamp(torch.minimum(c_left, c_right), 0.0, 1.0), torch.zeros_like(c_left))
 
-            # 3) Target colliding into open solid finger bodies
-            if self.adaptive_width:
-                oi_self = torch.clamp(0.5 * eff_w[b0:b1] + 0.011, min=0.015, max=0.039)[:, None]
-                oo_self = oi_self + 0.014
-                f_self = (
-                    (torch.abs(qtx) <= 0.012)
-                    & (qtz >= -0.055) & (qtz <= 0.012)
-                    & (torch.abs(qty) >= oi_self) & (torch.abs(qty) <= oo_self)
+            # 3) Target colliding into open solid finger bodies & palm (using target anisotropic ellipsoid radii!)
+            if t_sub_cov is not None and self.adaptive_width:
+                t_var = torch.einsum("cia,kij,cja->cka", Rg, t_sub_cov, Rg)
+                t_rad_p = torch.clamp(self.ellipsoid_sigma * torch.sqrt(torch.clamp(t_var, min=1e-10)), max=0.012)
+                p_self = (
+                    (qtz >= -0.105 - t_rad_p[:, :, 2]) & (qtz <= -0.046 + t_rad_p[:, :, 2])
+                    & (torch.abs(qtx) <= 0.030 + t_rad_p[:, :, 0])
+                    & (torch.abs(qty) <= 0.060 + t_rad_p[:, :, 1])
                 )
             else:
-                oi_self = open_inner_y[b0:b1] + 0.0005
-                oo_self = open_outer_y[b0:b1] + 0.002
-                f_self = (
-                    (torch.abs(qtx) <= 0.013)
-                    & (qtz >= -0.105) & (qtz <= 0.010)
-                    & (torch.abs(qty) >= oi_self) & (torch.abs(qty) <= oo_self)
+                if not self.adaptive_width:
+                    oi_self = open_inner_y[b0:b1] + 0.0005
+                    oo_self = open_outer_y[b0:b1] + 0.002
+                    f_self = (
+                        (torch.abs(qtx) <= 0.013)
+                        & (qtz >= -0.105) & (qtz <= 0.010)
+                        & (torch.abs(qty) >= oi_self) & (torch.abs(qty) <= oo_self)
+                    )
+                    self_finger_hit[b0:b1] = (f_self.float() * t_sub_op[None, :]).sum(dim=-1)
+                p_self = (
+                    (qtz >= -0.110) & (qtz <= -0.042)
+                    & (torch.abs(qtx) <= 0.032)
+                    & (torch.abs(qty) <= 0.098)
                 )
-            self_finger_hit[b0:b1] = (f_self.float() * t_sub_op[None, :]).sum(dim=-1)
-
-            # 4) Target colliding into the solid palm body (z in [-0.110, -0.042])
-            p_self = (
-                (qtz >= -0.110) & (qtz <= -0.042)
-                & (torch.abs(qtx) <= 0.032)
-                & (torch.abs(qty) <= 0.098)
-            )
             self_palm_hit[b0:b1] = (p_self.float() * t_sub_op[None, :]).sum(dim=-1)
 
-        # In adaptive-width dense-clutter mode: prefer wide 7.8cm jaw opening (zero self-collision margin)
-        # when unobstructed, and smoothly tighten jaw opening ONLY when adjacent clutter encroaches!
+        # In adaptive-width dense-clutter mode: sweep 4 candidate jaw openings in [tight_half, 3.9cm]
+        # using both clutter & target anisotropic ellipsoid SDFs to minimize collisions with zero manual heuristics!
         out_width = torch.clamp(eff_w + 0.016, 0.02, 0.08)
         if self.adaptive_width:
-            wide_half = torch.full((B, 1), 0.039, dtype=torch.float32, device=dev)
-            tight_half = torch.clamp(0.5 * eff_w + 0.011, min=0.015, max=0.039)[:, None]
-            coll_wide = torch.zeros(B, dtype=torch.float32, device=dev)
-            coll_tight = torch.zeros(B, dtype=torch.float32, device=dev)
-            self_wide = torch.zeros(B, dtype=torch.float32, device=dev)
+            tight_half = torch.clamp(0.5 * eff_w + 0.010, min=0.014, max=0.039)
+            cand_halves = [
+                tight_half,
+                torch.clamp(tight_half + 0.006, max=0.039),
+                torch.clamp(tight_half + 0.014, max=0.039),
+                torch.full_like(tight_half, 0.039),
+            ]
+            K_w = len(cand_halves)
+            coll_w_arr = torch.zeros((K_w, B), dtype=torch.float32, device=dev)
+            self_w_arr = torch.zeros((K_w, B), dtype=torch.float32, device=dev)
             for b0 in range(0, B, 128):
                 b1 = min(B, b0 + 128)
                 Rg = R_g[b0:b1]
                 pg = pos_all[b0:b1]
-                # Wide self-finger hit (at half_open = 3.9cm)
                 rel_t = t_sub[None, :, :] - pg[:, None, :]
                 qt = torch.einsum("cki,cij->ckj", rel_t, Rg)
                 qtx, qty, qtz = qt[:, :, 0], qt[:, :, 1], qt[:, :, 2]
-                fw_s = (torch.abs(qtx) <= 0.012) & (qtz >= -0.055) & (qtz <= 0.012) & (torch.abs(qty) >= 0.039) & (torch.abs(qty) <= 0.053)
-                self_wide[b0:b1] = (fw_s.float() * t_sub_op[None, :]).sum(dim=-1)
+                if t_sub_cov is not None:
+                    t_var = torch.einsum("cia,kij,cja->cka", Rg, t_sub_cov, Rg)
+                    t_rad = torch.clamp(1.25 * torch.sqrt(torch.clamp(t_var, min=1e-10)), max=0.008)
+                    trx, try_, trz = t_rad[:, :, 0], t_rad[:, :, 1], t_rad[:, :, 2]
+                else:
+                    trx = try_ = trz = 0.0
+                for ki, ch in enumerate(cand_halves):
+                    oi = ch[b0:b1, None]
+                    oo = oi + 0.013
+                    fs = (
+                        (torch.abs(qtx) <= (0.011 + trx))
+                        & (qtz >= -0.054 - trz) & (qtz <= 0.011 + trz)
+                        & (torch.abs(qty) >= (oi - try_)) & (torch.abs(qty) <= (oo + try_))
+                    )
+                    self_w_arr[ki, b0:b1] = (fs.float() * t_sub_op[None, :]).sum(dim=-1)
 
                 if self.use_ellipsoid_sdf and len(obs_pts_np) > 0:
                     rel = o_xyz[None, :, :] - pg[:, None, :]
@@ -514,17 +544,27 @@ class GaussianGraspGenerator:
                     rad = torch.clamp(sig * torch.sqrt(torch.clamp(var_axes, min=1e-10)), max=0.015)
                     qx, qy, qz = q[:, :, 0], q[:, :, 1], q[:, :, 2]
                     rx, ry, rz = rad[:, :, 0], rad[:, :, 1], rad[:, :, 2]
-                    non_table = (o_xyz[:, 2] > self.table_z + 0.008)[None, :]
-                    for oi_y, dst_arr in [(wide_half[b0:b1], coll_wide), (tight_half[b0:b1], coll_tight)]:
-                        oo_y = oi_y + 0.015
-                        in_f = (torch.abs(qx) <= (0.013 + rx)) & (qz >= -0.058 - rz) & (qz <= 0.014 + rz) & (torch.abs(qy) >= (oi_y - ry)) & (torch.abs(qy) <= (oo_y + ry))
-                        in_p = (qz >= -0.100 - rz) & (qz <= -0.050 + rz) & (torch.abs(qx) <= 0.028 + rx) & (torch.abs(qy) <= torch.maximum(oo_y + 0.004, torch.full_like(oo_y, 0.052)) + ry)
-                        in_j = (qz >= -0.032 - rz) & (qz <= 0.012 + rz) & (torch.abs(qx) <= 0.012 + rx) & (torch.abs(qy) <= (oi_y + ry))
-                        dst_arr[b0:b1] = (non_table & (in_f | in_p | in_j)).float().mul(o_op[None, :]).sum(dim=-1)
-            use_wide = (coll_wide <= coll_tight + 0.35) & (self_wide <= self_finger_hit + 0.2)
-            coll_pen = torch.where(use_wide, coll_wide, coll_tight)
-            self_finger_hit = torch.where(use_wide, self_wide, self_finger_hit)
-            out_width = torch.where(use_wide, torch.full_like(eff_w, 0.078), torch.clamp(2.0 * tight_half[:, 0], 0.024, 0.078))
+                    non_table = (o_xyz[:, 2] > self.table_z + 0.005)[None, :]
+                    for ki, ch in enumerate(cand_halves):
+                        oi = ch[b0:b1, None]
+                        oo = oi + 0.014
+                        in_f = (torch.abs(qx) <= (0.012 + rx)) & (qz >= -0.056 - rz) & (qz <= 0.013 + rz) & (torch.abs(qy) >= (oi - ry)) & (torch.abs(qy) <= (oo + ry))
+                        in_p = (qz >= -0.098 - rz) & (qz <= -0.050 + rz) & (torch.abs(qx) <= 0.027 + rx) & (torch.abs(qy) <= torch.maximum(oo + 0.004, torch.full_like(oo, 0.052)) + ry)
+                        in_j = (qz >= -0.032 - rz) & (qz <= 0.011 + rz) & (torch.abs(qx) <= 0.012 + rx) & (torch.abs(qy) <= (oi + ry))
+                        coll_w_arr[ki, b0:b1] = (non_table & (in_f | in_p | in_j)).float().mul(o_op[None, :]).sum(dim=-1)
+
+            margin_bonus = torch.linspace(0.0, -0.25, K_w, device=dev)[:, None]
+            best_ki = torch.argmin(coll_w_arr + 1.5 * self_w_arr + margin_bonus, dim=0)
+            b_idx = torch.arange(B, device=dev)
+            coll_pen = coll_w_arr[best_ki, b_idx]
+            self_finger_hit = self_w_arr[best_ki, b_idx]
+            chosen_half = torch.stack(cand_halves, dim=0)[best_ki, b_idx]
+            out_width = torch.clamp(2.0 * chosen_half, 0.024, 0.080)
+            # Re-evaluate true adaptive fingertip table clearance at chosen_half
+            tip_z_l = (pos_all + 0.010 * app_all + chosen_half[:, None] * bino_all)[:, 2]
+            tip_z_r = (pos_all + 0.010 * app_all - chosen_half[:, None] * bino_all)[:, 2]
+            table_pen = torch.clamp((self.table_z - 0.002) - torch.minimum(tip_z_l, tip_z_r), min=0.0) * 800.0
+            table_pen = table_pen + torch.clamp((self.table_z + 0.032) - palm_z, min=0.0) * 250.0
 
         enclose_sat = torch.clamp(enclose_mass / 18.0, 0.0, 1.0)
         d_com_xy = torch.linalg.norm(pos_all[:, :2] - com[None, :2], dim=-1)
@@ -535,15 +575,16 @@ class GaussianGraspGenerator:
         reach_align = (app_all[:, :2] * from_rob).sum(dim=-1)
 
         if self.adaptive_width:
-            is_coll_free = (coll_pen < 1.0) & (self_finger_hit < 0.8) & (self_palm_hit < 0.8) & (table_pen < 0.5)
+            is_coll_free = (coll_pen < 0.8) & (self_finger_hit < 0.6) & (self_palm_hit < 0.6) & (table_pen < 0.5)
         else:
             is_coll_free = (coll_pen < 4.5) & (self_finger_hit < 2.5) & (self_palm_hit < 2.5) & (table_pen < 0.5)
         com_xy_w = 2.0 if part_diverse else (5.0 if self.adaptive_width else 16.0)
         com_z_w = 1.5 if part_diverse else (6.0 if self.adaptive_width else 12.0)
         coll_w = 5.5 if self.adaptive_width else 3.4
-        cf_bonus = 18.0 if self.adaptive_width else 10.0
-        anti_w = (6.0 * pad_anti + 2.5 * anti_all) if self.adaptive_width else (2.6 * pad_anti + 1.2 * anti_all)
+        cf_bonus = 22.0 if self.adaptive_width else 10.0
+        anti_w = (6.5 * pad_anti + 1.5 * anti_all) if self.adaptive_width else (2.6 * pad_anti + 1.2 * anti_all)
         anti_term = anti_w if self.use_surface_normals else torch.zeros_like(pad_anti)
+        coll_lin = (0.25 * coll_pen) if self.adaptive_width else 0.0
         total_score = (
             anti_term
             + 3.6 * enclose_sat
@@ -553,6 +594,7 @@ class GaussianGraspGenerator:
             - com_z_w * d_com_z
             - 20.0 * sym_balance
             - coll_w * torch.log1p(coll_pen)
+            - coll_lin
             - 4.5 * torch.log1p(self_finger_hit)
             - 4.0 * torch.log1p(self_palm_hit)
             - table_pen
