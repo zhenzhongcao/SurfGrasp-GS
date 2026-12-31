@@ -453,10 +453,10 @@
     <p class="sec-desc">
       Evaluated across 6 official GraspNet-1Billion test scenes spanning <code>test_seen</code>, <code>test_similar</code>, and <code>test_novel</code> (54 real objects × 9 methods = 486 evaluations), verified objectively against <strong>official exact 3D CAD meshes &amp; exact 6D XML poses</strong>. SurfGrasp-GS sweeps <strong>#1 across every single exact-CAD quality metric</strong>—<strong>75.9% Coll-Free</strong>, <strong>64.8% FC@0.6</strong>, <strong>50.0% Clean-FC</strong> (+13.0 pt over Open3D-PC, +20.4–25.9 pt over NVIDIA GraspGen ICRA'26), <strong>42.2% FC-AP</strong>, <strong>64.8% Top-3 Clean</strong>, and <strong>#1 across all 3 splits</strong> (including 35.7% unseen <code>test_novel</code>)—at <strong>58.6 ms</strong> (2.9× faster than Open3D-PC).
     </p>
-    <div class="media-card">
-      <img src="assets/figures/fig6_graspnet1b_real.jpg?v=19" alt="Real-World GraspNet-1Billion Qualitative Showcase" />
+    <div class="media-card" style="max-width: 760px; margin: 0 auto;">
+      <img src="assets/figures/fig6_graspnet1b_real.jpg?v=20" alt="Real-World GraspNet-1Billion 4-Scene Exact-CAD Comparison" />
       <div class="media-caption">
-        Real noisy Intel RealSense D435 multi-view RGB-D captures reconstructed into surface-aligned 3DGS (~20.2 dB PSNR) with crisp counterfactual grasp close-ups verified on exact 3D CAD meshes.
+        4 official Intel RealSense D435 scenes across <code>SEEN</code> (<code>scene_0100, 0101</code>), <code>SIMILAR</code> (<code>scene_0130</code>), and unseen <code>NOVEL</code> (<code>scene_0160</code>): Top-1 grasps on all objects per scene verified simultaneously on exact 3D CAD meshes (Emerald solid = Clean-FC Pass, Crimson dashed = Fail), contrasting NVIDIA GraspGen (ICRA'26) vs. <strong>SurfGrasp-GS (Ours)</strong>.
       </div>
     </div>
   </div>
