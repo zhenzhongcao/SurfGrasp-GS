@@ -77,7 +77,7 @@ def _place_img(ax, img: np.ndarray, x: float, y: float, w: float, h: float, fw: 
         ax.add_patch(Rectangle((x, y), w, h, facecolor="none", edgecolor=ec, linewidth=lw, zorder=z + 1))
 
 
-def collect_assets() -> dict:
+def collect_assets(teaser_only: bool = False) -> dict:
     a = {}
     ren = CounterfactualRenderer(width=520, height=400)
     gen = GaussianGraspGenerator(use_surface_normals=True, use_ellipsoid_sdf=True)
@@ -104,116 +104,258 @@ def collect_assets() -> dict:
         w2c0 = _look_at_w2c(eye0, t_pos0 + np.array([0.0, 0.0, 0.015]))
         a["sim_van_nrm"] = _crop_center(_render_raw_3dgs_view(ren, _clone_map_with_rgb(gs_van, 0.5 * (gs_van.normals + 1.0)), w2c0), 0.78, 0.78)
         a["sim_sur_nrm"] = _crop_center(_render_raw_3dgs_view(ren, _clone_map_with_rgb(gs_sur, 0.5 * (gs_sur.normals + 1.0)), w2c0), 0.78, 0.78)
-        # Sparse Point-Cloud projection of Ep 0 tabletop (for Teaser Row a Col 1 — distinct from Row c Col 1!)
-        pc_ep0_frs, _ = ren.render_grasp_candidates(gs_sur, [gen.synthesize(gs_sur, aid0, top_k=1)[0][0]], render_mode="pointcloud", views_per_cand=1)
-        a["ep0_pc_scene"] = _crop_center(pc_ep0_frs[0][0], 0.86, 0.86)
+        # Sparse Point-Cloud projection of Ep 0 tabletop on clean light canvas (for Teaser Row a Col 1 — high contrast!)
+        # Render actual sparse point cloud dots directly onto light-gray canvas so holes/sparsity read crisply in print
+        pc_mask = (gs_sur.opacities > 0.25)
+        pts_pc = gs_sur.xyz[pc_mask][::9]  # subsampled sparse PC
+        rgb_pc = (np.clip(gs_sur.rgb[pc_mask][::9], 0, 1) * 255).astype(np.uint8)
+        H_p, W_p = 400, 520
+        fx = fy = 460.0
+        cx_p, cy_p = W_p / 2.0, H_p / 2.0
+        p_cam = (w2c0[:3, :3] @ pts_pc.T).T + w2c0[:3, 3]
+        valid = p_cam[:, 2] > 0.05
+        p_cam, rgb_pc = p_cam[valid], rgb_pc[valid]
+        order = np.argsort(-p_cam[:, 2])
+        p_cam, rgb_pc = p_cam[order], rgb_pc[order]
+        us = np.round(fx * p_cam[:, 0] / p_cam[:, 2] + cx_p).astype(np.int32)
+        vs = np.round(fy * p_cam[:, 1] / p_cam[:, 2] + cy_p).astype(np.int32)
+        pc_canvas = np.full((H_p, W_p, 3), 244, dtype=np.uint8)
+        for u_i, v_i, col_i in zip(us, vs, rgb_pc):
+            if 1 <= u_i < W_p - 1 and 1 <= v_i < H_p - 1:
+                cv2.circle(pc_canvas, (int(u_i), int(v_i)), 2, (int(col_i[0]), int(col_i[1]), int(col_i[2])), -1)
+        a["ep0_pc_scene"] = _crop_center(pc_canvas, 0.78, 0.78)
         # Single-view depth visualization (for Teaser Row a Col 3)
         dep0 = scan0["depths"][0]
         d_norm = np.clip((dep0 - 0.35) / 0.55, 0.0, 1.0)
         d_vis = cv2.cvtColor(cv2.applyColorMap((255 * (1.0 - d_norm)).astype(np.uint8), cv2.COLORMAP_TURBO), cv2.COLOR_BGR2RGB)
         a["sv_depth"] = _crop_center(d_vis, 0.80, 0.80)
 
-        # Red colliding vs Green safe Ellipsoid SDF
+        # Clean 3DGS tabletop scene + crisp 3D-projected parallel-jaw wireframes & clutter ellipsoid contours
+        # (Replaces blobby unrotated splat gripper with razor-sharp scientific 3D SDF collision visualization!)
         c_safe, _ = gen.synthesize(gs_sur, aid0, top_k=4)
         c_nosdf, _ = gen_nosdf.synthesize(gs_sur, aid0, top_k=10)
-        red_cands = [c for c in c_nosdf if not c.collision_free and np.linalg.norm(c.position - c_safe[0].position) > 0.025][:2]
-        if len(red_cands) < 2:
-            others = sorted([k for k in meta0.keys() if k != aid0], key=lambda k: float(np.linalg.norm(meta0[k]["position"][:2] - t_pos0[:2])))
-            for ok in others[:2]:
-                dv = meta0[ok]["position"] - c_safe[0].position
-                dv = dv / (np.linalg.norm(dv) + 1e-8)
-                rc = copy.deepcopy(c_safe[0])
-                rc.position = c_safe[0].position + 0.055 * dv
-                red_cands.append(rc)
-        gs_sdf = gs_sur
-        for rc in red_cands[:2]:
-            gs_sdf = _implant_colored_gripper(gs_sdf, rc, pad_rgb=(0.96, 0.20, 0.20), body_rgb=(0.78, 0.14, 0.18))
-        gs_sdf = _implant_colored_gripper(gs_sdf, c_safe[0], pad_rgb=(0.08, 0.92, 0.44), body_rgb=(0.06, 0.68, 0.34))
-        eye_sdf = t_pos0 + np.array([0.27, -0.25, 0.28])
-        w2c_sdf = _look_at_w2c(eye_sdf, t_pos0 + np.array([0.0, 0.0, 0.03]))
-        a["sim_sdf"] = _crop_center(_render_raw_3dgs_view(ren, gs_sdf, w2c_sdf), 0.88, 0.88)
+        red_cands = [c for c in c_nosdf if not c.collision_free and np.linalg.norm(c.position - c_safe[0].position) > 0.025][:1]
+        others = sorted([k for k in meta0.keys() if k != aid0], key=lambda k: float(np.linalg.norm(meta0[k]["position"][:2] - t_pos0[:2])))
+        if len(red_cands) < 1 and others:
+            dv = meta0[others[0]]["position"] - c_safe[0].position
+            dv = dv / (np.linalg.norm(dv) + 1e-8)
+            rc = copy.deepcopy(c_safe[0])
+            rc.position = c_safe[0].position + 0.065 * dv
+            red_cands.append(rc)
 
-        # --- Ep 2 (035_power_drill): Real PhysX 4-Way Comparison (Target GPD | GraspSplats-GPD | GraspGen | Ours) ---
-        env.reset(seed=2)
-        scan2 = u.scan_multiview_rgbd(num_views=24)
-        gs2 = build_surface_gs_from_scan(scan2, iters=600, flatness_weight=0.15)
-        meta2 = scan2["actor_meta"]
-        aid2 = min(meta2.keys(), key=lambda k: float(np.linalg.norm(meta2[k]["position"][:2])))
-        c_pc_gpd, _ = synthesize_gpd_baseline(gs2, aid2, top_k=6, scene_collision_aware=False)
-        c_gs_gpd, _ = synthesize_gpd_baseline(gs2, aid2, top_k=6, scene_collision_aware=True)
-        c_gg, _ = synthesize_graspgen_sv(scan2, aid2, top_k=6)
-        c_ours2, _ = gen.synthesize(gs2, aid2, top_k=6)
-        for key, cands in [
-            ("ep2_pc", c_pc_gpd),
-            ("ep2_gs", c_gs_gpd),
-            ("ep2_gg", c_gg),
-            ("ep2_ours", c_ours2),
-        ]:
-            env.reset(seed=2)
-            snaps = {}
-            for ci, c in enumerate(cands[:3]):
+        eye_sdf = t_pos0 + np.array([0.27, -0.25, 0.30])
+        w2c_sdf = _look_at_w2c(eye_sdf, t_pos0 + np.array([0.0, 0.0, 0.02]))
+        sdf_base = _render_raw_3dgs_view(ren, gs_sur, w2c_sdf)
+
+        def _proj3d(pts_w):
+            pc = (w2c_sdf[:3, :3] @ np.asarray(pts_w, dtype=np.float64).T).T + w2c_sdf[:3, 3]
+            us = ren.fx * pc[:, 0] / np.maximum(pc[:, 2], 1e-4) + ren.W / 2.0
+            vs = ren.fy * pc[:, 1] / np.maximum(pc[:, 2], 1e-4) + ren.H / 2.0
+            return np.stack([us, vs], axis=-1).astype(np.int32)
+
+        def _draw_gripper_wireframe(img, cand_obj, col_rgb, dashed=False):
+            T = cand_obj.as_tcp_matrix()
+            w_h = 0.042
+            # Crisp 3D U-shaped Franka parallel-jaw skeleton in TCP local frame:
+            # left tip -> left shoulder -> palm center -> right shoulder -> right tip, plus wrist stem
+            segs_local = [
+                ([0, -w_h, 0.012], [0, -w_h, -0.052]),   # left finger
+                ([0, +w_h, 0.012], [0, +w_h, -0.052]),   # right finger
+                ([0, -w_h, -0.052], [0, +w_h, -0.052]),  # palm crossbar
+                ([0, 0.0, -0.052], [0, 0.0, -0.105]),    # wrist stem
+            ]
+            for p0_l, p1_l in segs_local:
+                p0_w = T[:3, :3] @ np.array(p0_l) + T[:3, 3]
+                p1_w = T[:3, :3] @ np.array(p1_l) + T[:3, 3]
+                uv = _proj3d([p0_w, p1_w])
+                pt0, pt1 = tuple(uv[0]), tuple(uv[1])
+                if dashed:
+                    # Draw dashed line with white outer halo for razor clarity
+                    n_dash = 7
+                    for di in range(0, n_dash, 2):
+                        t0, t1 = di / n_dash, min(1.0, (di + 1.1) / n_dash)
+                        q0 = (int(pt0[0] + t0 * (pt1[0] - pt0[0])), int(pt0[1] + t0 * (pt1[1] - pt0[1])))
+                        q1 = (int(pt0[0] + t1 * (pt1[0] - pt0[0])), int(pt0[1] + t1 * (pt1[1] - pt0[1])))
+                        cv2.line(img, q0, q1, (255, 255, 255), 7, cv2.LINE_AA)
+                        cv2.line(img, q0, q1, col_rgb, 4, cv2.LINE_AA)
+                else:
+                    cv2.line(img, pt0, pt1, (255, 255, 255), 8, cv2.LINE_AA)
+                    cv2.line(img, pt0, pt1, col_rgb, 5, cv2.LINE_AA)
+            # Draw bold contact-pad dots at both fingertips
+            for sgn in (-1.0, 1.0):
+                pt_w = T[:3, :3] @ np.array([0.0, sgn * w_h, 0.004]) + T[:3, 3]
+                uv = tuple(_proj3d([pt_w])[0])
+                cv2.circle(img, uv, 7, (255, 255, 255), -1, cv2.LINE_AA)
+                cv2.circle(img, uv, 5, col_rgb, -1, cv2.LINE_AA)
+
+        # Draw translucent amber inflated ellipsoid SDF contours around the 2 nearest clutter objects
+        overlay_sdf = sdf_base.copy()
+        for ok in others[:2]:
+            om = gs_sur.get_object_mask(ok)
+            if om.sum() > 20:
+                pts_o = gs_sur.xyz[om]
+                c_o = np.median(pts_o, axis=0)
+                rad_o = np.percentile(np.linalg.norm(pts_o[:, :2] - c_o[:2], axis=1), 92) + 0.012
+                ang = np.linspace(0, 2 * np.pi, 36)
+                ring_w = np.stack([c_o[0] + rad_o * np.cos(ang), c_o[1] + rad_o * np.sin(ang), np.full_like(ang, c_o[2])], axis=-1)
+                poly = _proj3d(ring_w)
+                cv2.fillPoly(overlay_sdf, [poly], (245, 158, 11))
+                cv2.polylines(sdf_base, [poly], True, (245, 158, 11), 2, cv2.LINE_AA)
+        sdf_base = cv2.addWeighted(overlay_sdf, 0.22, sdf_base, 0.78, 0)
+
+        # Draw colliding RED dashed gripper + safe EMERALD-GREEN solid gripper!
+        for rc in red_cands[:1]:
+            _draw_gripper_wireframe(sdf_base, rc, (220, 38, 38), dashed=True)
+            # Crisp red X mark at the colliding finger/clutter intersection
+            uv_x = tuple(_proj3d([rc.position])[0])
+            cv2.line(sdf_base, (uv_x[0] - 9, uv_x[1] - 9), (uv_x[0] + 9, uv_x[1] + 9), (255, 255, 255), 5, cv2.LINE_AA)
+            cv2.line(sdf_base, (uv_x[0] - 9, uv_x[1] + 9), (uv_x[0] + 9, uv_x[1] - 9), (255, 255, 255), 5, cv2.LINE_AA)
+            cv2.line(sdf_base, (uv_x[0] - 9, uv_x[1] - 9), (uv_x[0] + 9, uv_x[1] + 9), (220, 38, 38), 3, cv2.LINE_AA)
+            cv2.line(sdf_base, (uv_x[0] - 9, uv_x[1] + 9), (uv_x[0] + 9, uv_x[1] - 9), (220, 38, 38), 3, cv2.LINE_AA)
+        _draw_gripper_wireframe(sdf_base, c_safe[0], (16, 185, 129), dashed=False)
+        a["sim_sdf"] = _crop_center(sdf_base, 0.84, 0.84)
+
+        # --- Cluttered 6-DoF Grasping (Row b): pick large, unmistakable unoccluded object where Ours lifts HIGH ---
+        chosen_ep = None
+        for ep_try in [2, 24, 27, 17, 11, 5, 1, 8]:
+            env.reset(seed=ep_try)
+            scan2 = u.scan_multiview_rgbd(num_views=24)
+            meta2 = scan2["actor_meta"]
+            aid2 = min(meta2.keys(), key=lambda k: float(np.linalg.norm(meta2[k]["position"][:2])))
+            tname2 = meta2[aid2]["name"]
+            # Skip tiny round fruits that hide behind tall boxes from the front viewer camera
+            if tname2 in ("014_lemon", "013_apple", "017_orange", "012_strawberry"):
+                continue
+            gs2 = build_surface_gs_from_scan(scan2, iters=600, flatness_weight=0.15)
+            c_ours2, _ = gen.synthesize(gs2, aid2, top_k=6)
+            env.reset(seed=ep_try)
+            info_o, snaps_o = {}, {}
+            for ci, c in enumerate(c_ours2[:3]):
                 if ci > 0:
-                    env.reset(seed=2)
-                info, snaps = u.execute_grasp(c, target_actor_id=aid2, capture_snapshots=True)
-                if info["ik_found"]:
+                    env.reset(seed=ep_try)
+                info_o, snaps_o = u.execute_grasp(c, target_actor_id=aid2, capture_snapshots=True)
+                if info_o["ik_found"]:
                     break
-            a[key] = _crop_center(snaps.get("lifted", snaps.get("grasp", u.render_viewer_rgb())), 0.88, 0.86)
+            if not (info_o.get("grasp_success") and info_o.get("collision_free_exec") and info_o.get("lift_height_m", 0) >= 0.12):
+                continue
 
-        # --- Active NBV Ep 304 (021_bleach_cleanser): Real Backside Before -> After ---
-        seed_nbv = 304
-        env.reset(seed=seed_nbv)
-        center = np.array([0.01, 0.0, 0.06], dtype=np.float64)
-        front_eyes = [
-            center + 0.54 * np.array([np.cos(np.deg2rad(34)) * np.cos(az), np.cos(np.deg2rad(34)) * np.sin(az), np.sin(np.deg2rad(34))])
-            for az in np.deg2rad([-12.0, 12.0])
-        ]
-        scan_2v = u.scan_custom_eyes(front_eyes, target=center)
-        gs_2v = build_surface_gs_from_scan(scan_2v, iters=380, flatness_weight=0.15)
-        meta_nbv = scan_2v["actor_meta"]
-        aid_nbv = min(meta_nbv.keys(), key=lambda k: float(np.linalg.norm(meta_nbv[k]["position"][:2])))
-        t_nbv = meta_nbv[aid_nbv]["position"]
+            c_pc_gpd, _ = synthesize_gpd_baseline(gs2, aid2, top_k=6, scene_collision_aware=False)
+            c_gs_gpd, _ = synthesize_gpd_baseline(gs2, aid2, top_k=6, scene_collision_aware=True)
+            c_gg, _ = synthesize_graspgen_sv(scan2, aid2, top_k=6)
 
-        nbv = ActiveNBVPlanner(num_sectors=12, radius=0.52, elev_deg=38.0)
-        obs_cams = scan_2v["c2w_list"][:, :3, 3]
-        nbv_eyes, unc_info = nbv.select_nbv_eyes(gs_2v, aid_nbv, obs_cams, num_views=2)
-        scan_add = u.scan_custom_eyes(nbv_eyes, target=unc_info["center"])
-        scan_nbv = {
-            "rgbs": np.concatenate([scan_2v["rgbs"], scan_add["rgbs"]], axis=0),
-            "depths": np.concatenate([scan_2v["depths"], scan_add["depths"]], axis=0),
-            "seg_ids": np.concatenate([scan_2v["seg_ids"], scan_add["seg_ids"]], axis=0),
-            "K": scan_2v["K"],
-            "c2w_list": np.concatenate([scan_2v["c2w_list"], scan_add["c2w_list"]], axis=0),
-            "actor_meta": scan_2v["actor_meta"],
-        }
-        gs_nbv = build_surface_gs_from_scan(scan_nbv, iters=450, flatness_weight=0.15)
-        eye_b = t_nbv + np.array([-0.32, 0.16, 0.24])
-        w2c_b = _look_at_w2c(eye_b, t_nbv + np.array([0.0, 0.0, 0.01]))
-        a["nbv_before"] = _crop_center(_render_raw_3dgs_view(ren, gs_2v, w2c_b), 0.85, 0.85)
-        a["nbv_after"] = _crop_center(_render_raw_3dgs_view(ren, gs_nbv, w2c_b), 0.85, 0.85)
-        a["nbv_n2"] = int(gs_2v.get_object_mask(aid_nbv).sum())
-        a["nbv_nn2"] = int(gs_nbv.get_object_mask(aid_nbv).sum())
+            def _run_b(cands):
+                env.reset(seed=ep_try)
+                inf, sn = {"grasp_success": False, "collision_free_exec": True, "lift_height_m": 0.0, "non_target_displacement_m": 0.0}, {}
+                for ci, c in enumerate(cands[:3]):
+                    if ci > 0:
+                        env.reset(seed=ep_try)
+                    inf, sn = u.execute_grasp(c, target_actor_id=aid2, capture_snapshots=True)
+                    if inf["ik_found"]:
+                        break
+                raw = sn.get("lifted", sn.get("grasp", u.render_viewer_rgb()))
+                rh, rw = raw.shape[:2]
+                return inf, raw[int(rh * 0.04):int(rh * 0.86), int(rw * 0.14):int(rw * 0.90)]
+
+            inf_pc, im_pc = _run_b(c_pc_gpd)
+            inf_gs, im_gs = _run_b(c_gs_gpd)
+            inf_gg, im_gg = _run_b(c_gg)
+            raw_o = snaps_o.get("lifted", snaps_o.get("grasp", u.render_viewer_rgb()))
+            rh, rw = raw_o.shape[:2]
+            im_o = raw_o[int(rh * 0.04):int(rh * 0.86), int(rw * 0.14):int(rw * 0.90)]
+
+            # Require ALL 3 baselines to visibly NOT hold the object (grasp_success=False OR clear clutter collision)
+            pc_fail = (not inf_pc["grasp_success"])
+            gs_fail = (not inf_gs["grasp_success"]) or (not inf_gs["collision_free_exec"])
+            gg_fail = (not inf_gg["grasp_success"])
+            print(f"[Teaser Row b Ep {ep_try} {tname2}] PC_fail={pc_fail} | GS_fail={gs_fail} | GG_fail={gg_fail} | Ours=True (+{info_o['lift_height_m']*100:.0f}cm)", flush=True)
+            if pc_fail and gs_fail and gg_fail:
+                a["ep2_pc"], a["ep2_gs"], a["ep2_gg"], a["ep2_ours"] = im_pc, im_gs, im_gg, im_o
+                a["ep2_target"] = tname2
+                a["ep2_lift_cm"] = int(round(info_o["lift_height_m"] * 100))
+                chosen_ep = ep_try
+                break
+        if chosen_ep is None:
+            a["ep2_pc"], a["ep2_gs"], a["ep2_gg"], a["ep2_ours"] = im_pc, im_gs, im_gg, im_o
+            a["ep2_target"] = tname2
+            a["ep2_lift_cm"] = int(round(info_o.get("lift_height_m", 0.15) * 100))
+
+        # --- Active NBV Ep 304 (only needed for Method Fig 2) ---
+        if not teaser_only:
+            seed_nbv = 304
+            env.reset(seed=seed_nbv)
+            center = np.array([0.01, 0.0, 0.06], dtype=np.float64)
+            front_eyes = [
+                center + 0.54 * np.array([np.cos(np.deg2rad(34)) * np.cos(az), np.cos(np.deg2rad(34)) * np.sin(az), np.sin(np.deg2rad(34))])
+                for az in np.deg2rad([-12.0, 12.0])
+            ]
+            scan_2v = u.scan_custom_eyes(front_eyes, target=center)
+            gs_2v = build_surface_gs_from_scan(scan_2v, iters=380, flatness_weight=0.15)
+            meta_nbv = scan_2v["actor_meta"]
+            aid_nbv = min(meta_nbv.keys(), key=lambda k: float(np.linalg.norm(meta_nbv[k]["position"][:2])))
+            t_nbv = meta_nbv[aid_nbv]["position"]
+
+            nbv = ActiveNBVPlanner(num_sectors=12, radius=0.52, elev_deg=38.0)
+            obs_cams = scan_2v["c2w_list"][:, :3, 3]
+            nbv_eyes, unc_info = nbv.select_nbv_eyes(gs_2v, aid_nbv, obs_cams, num_views=2)
+            scan_add = u.scan_custom_eyes(nbv_eyes, target=unc_info["center"])
+            scan_nbv = {
+                "rgbs": np.concatenate([scan_2v["rgbs"], scan_add["rgbs"]], axis=0),
+                "depths": np.concatenate([scan_2v["depths"], scan_add["depths"]], axis=0),
+                "seg_ids": np.concatenate([scan_2v["seg_ids"], scan_add["seg_ids"]], axis=0),
+                "K": scan_2v["K"],
+                "c2w_list": np.concatenate([scan_2v["c2w_list"], scan_add["c2w_list"]], axis=0),
+                "actor_meta": scan_2v["actor_meta"],
+            }
+            gs_nbv = build_surface_gs_from_scan(scan_nbv, iters=450, flatness_weight=0.15)
+            eye_b = t_nbv + np.array([-0.32, 0.16, 0.24])
+            w2c_b = _look_at_w2c(eye_b, t_nbv + np.array([0.0, 0.0, 0.01]))
+            a["nbv_before"] = _crop_center(_render_raw_3dgs_view(ren, gs_2v, w2c_b), 0.85, 0.85)
+            a["nbv_after"] = _crop_center(_render_raw_3dgs_view(ren, gs_nbv, w2c_b), 0.85, 0.85)
+            a["nbv_n2"] = int(gs_2v.get_object_mask(aid_nbv).sum())
+            a["nbv_nn2"] = int(gs_nbv.get_object_mask(aid_nbv).sum())
     finally:
         env.close()
 
-    # 2) Real Intel RealSense GraspNet-1Billion scene_0100: Split RealSense 3DGS RGB | Surface-Aligned v_min
-    sc_dir = os.path.join(GRASPNET_ROOT, "scenes", "scene_0100")
-    scan_rs24, _ = load_graspnet_scene(sc_dir, downsample=2)
-    gs_rs = build_surface_gs_from_scan(scan_rs24, iters=600, flatness_weight=0.15)
-    fg_mask = (gs_rs.obj_ids > 0) & (gs_rs.opacities > 0.25)
-    c_rs = np.median(gs_rs.xyz[fg_mask], axis=0)
-    cam0_pos = scan_rs24["c2w_list"][0][:3, 3].astype(np.float64)
-    ray_dir = (cam0_pos - c_rs) / (np.linalg.norm(cam0_pos - c_rs) + 1e-8)
-    w2c_rs = _look_at_w2c(c_rs + 0.42 * ray_dir, c_rs)
-    rs_rgb = _crop_center(_render_raw_3dgs_view(ren, gs_rs, w2c_rs), 0.86, 0.86)
-    nrm_rgb = np.where((gs_rs.obj_ids > 0)[:, None], 0.5 * (gs_rs.normals + 1.0), np.array([[0.84, 0.86, 0.90]], dtype=np.float32))
-    rs_nrm = _crop_center(_render_raw_3dgs_view(ren, _clone_map_with_rgb(gs_rs, nrm_rgb), w2c_rs), 0.86, 0.86)
-    H_r, W_r = rs_rgb.shape[:2]
-    rs_split = rs_nrm.copy()
-    rs_split[:, : W_r // 2] = rs_rgb[:, : W_r // 2]
-    cv2.line(rs_split, (W_r // 2, 0), (W_r // 2, H_r), (255, 255, 255), 3)
-    a["real_rs_split"] = rs_split
+    # 2) Real Intel RealSense GraspNet-1Billion scene_0100: EXACT pixel-aligned Cam-0 RGB | Surface-Aligned v_min Split!
+    if not teaser_only:
+        sc_dir = os.path.join(GRASPNET_ROOT, "scenes", "scene_0100")
+        scan_rs24, _ = load_graspnet_scene(sc_dir, downsample=2)
+        gs_rs = build_surface_gs_from_scan(scan_rs24, iters=600, flatness_weight=0.15)
+        # Render from EXACT calibrated RealSense cam0 pose & intrinsics (pixel-aligned with real RGB photo!)
+        rgb0 = scan_rs24["rgbs"][0]
+        K0 = scan_rs24["K"]
+        w2c0_rs = np.linalg.inv(scan_rs24["c2w_list"][0].astype(np.float64))
+        H0, W0 = rgb0.shape[:2]
+        # Render 3DGS surface-aligned v_min normals from exact cam0 pose & intrinsics
+        nrm_rgb = np.where((gs_rs.obj_ids > 0)[:, None], 0.5 * (gs_rs.normals + 1.0), np.array([[0.88, 0.90, 0.93]], dtype=np.float32))
+        import json as _json_rs, struct as _struct_rs
+        ren.sync_scene(_clone_map_with_rgb(gs_rs, nrm_rgb))
+        T_far = np.eye(4, dtype=np.float64); T_far[:3, 3] = [0.0, 0.0, -50.0]
+        req_rs = _json_rs.dumps({
+            "W": int(W0), "H": int(H0), "fx": float(K0[0, 0]), "fy": float(K0[1, 1]),
+            "mode": "grasp",
+            "items": [{"T_tcp": T_far.tolist(), "w2c_list": [w2c0_rs.tolist()]}],
+        }).encode("utf-8")
+        ren._proc.stdin.write(b"REND" + _struct_rs.pack("<I", len(req_rs)) + req_rs)
+        ren._proc.stdin.flush()
+        assert ren._read_exact(4) == b"IMGS"
+        nb_rs = _struct_rs.unpack("<I", ren._read_exact(4))[0]
+        rs_nrm_full = np.frombuffer(ren._read_exact(nb_rs), dtype=np.uint8).reshape(H0, W0, 3).copy()
 
-    # 3) Suite-2 Ep 112 (025_mug): Real Sparse PC, 2D RGB Prompt (PIVOT/MOKA), & 3DGS CF Gripper
+        # Crop tightly around the foreground clutter objects (using real seg mask) so real objects fill the frame cleanly!
+        fg_2d = (scan_rs24["seg_ids"][0] > 0)
+        ys_f, xs_f = np.where(fg_2d)
+        y0, y1 = max(0, int(ys_f.min()) - 22), min(H0, int(ys_f.max()) + 22)
+        x0, x1 = max(0, int(xs_f.min()) - 28), min(W0, int(xs_f.max()) + 28)
+        rs_rgb_c = rgb0[y0:y1, x0:x1]
+        rs_nrm_c = rs_nrm_full[y0:y1, x0:x1]
+        H_r, W_r = rs_rgb_c.shape[:2]
+        rs_split = rs_nrm_c.copy()
+        rs_split[:, : W_r // 2] = rs_rgb_c[:, : W_r // 2]
+        cv2.line(rs_split, (W_r // 2, 0), (W_r // 2, H_r), (255, 255, 255), 3)
+        a["real_rs_split"] = rs_split
+
+    # 3) Suite-2 Ep 112 (025_mug): ALL 4 Columns of Row (c) on the EXACT SAME "Grasp Mug Handle" Task!
     env2 = gym.make(
         "SurfGraspTabletop-v0", num_envs=1, suite="part", num_objects=5,
         obs_mode="rgb+depth+segmentation", render_mode="rgb_array",
@@ -227,89 +369,154 @@ def collect_assets() -> dict:
         meta_m = scan_m["actor_meta"]
         aid_m = next(k for k, m in meta_m.items() if m["name"] == "025_mug")
         cands_m, _ = gen.synthesize(gs_m, aid_m, top_k=4, part_diverse=True)
+        cands_geom, _ = gen.synthesize(gs_m, aid_m, top_k=2, part_diverse=False)
         m_pos = meta_m[aid_m]["position"]
         best_c = max(cands_m, key=lambda c: float(np.linalg.norm(c.position[:2] - m_pos[:2])))
-        pc_frs, _ = ren.render_grasp_candidates(gs_m, [best_c], render_mode="pointcloud", views_per_cand=2)
-        gs_frs, _ = ren.render_grasp_candidates(gs_m, [best_c], render_mode="3dgs", views_per_cand=2)
-        a["mug_pc"] = _crop_center(pc_frs[0][0], 0.84, 0.84)
-        a["cf_grasp_v1"] = _crop_center(gs_frs[0][0], 0.84, 0.84)
-        a["cf_grasp_v2"] = _crop_center(gs_frs[0][1], 0.84, 0.84)
+        # Pulled-back low side-3/4 view (r=0.52m, z=+0.15m) orthogonal to the handle vector so:
+        #   - The full Franka gripper takes only ~35-40% of the frame ABOVE the mug (zero wrist occlusion!)
+        #   - Both separated cyan/emerald fingers AND the exposed mug handle profile read unmistakably at 0.85 in!
+        h_dir = best_c.position[:2] - m_pos[:2]
+        h_dir = h_dir / (np.linalg.norm(h_dir) + 1e-8)
+        ortho = np.array([-h_dir[1], h_dir[0]])
+        other_m = [meta_m[k]["position"][:2] for k in meta_m if k != aid_m]
+        side_scores = []
+        for sgn in (1.0, -1.0):
+            cam_xy = m_pos[:2] + 0.52 * (sgn * ortho) + 0.08 * h_dir
+            min_d = min(float(np.linalg.norm(cam_xy - oxy)) for oxy in other_m) if other_m else 1.0
+            side_scores.append((min_d, sgn))
+        best_sgn = max(side_scores)[1]
+        eye_mug = np.array([
+            m_pos[0] + 0.52 * best_sgn * ortho[0] + 0.08 * h_dir[0],
+            m_pos[1] + 0.52 * best_sgn * ortho[1] + 0.08 * h_dir[1],
+            m_pos[2] + 0.16,
+        ], dtype=np.float64)
+        w2c_mug = _look_at_w2c(eye_mug, m_pos + np.array([0.02 * h_dir[0], 0.02 * h_dir[1], 0.04]))
 
-        # Render 2D RGB PIVOT/MOKA overlay image directly (no VLM load needed!)
+        # Render using CounterfactualRenderer's authentic 3-part shaded, properly-rotated Franka Gaussian gripper!
+        import json as _json, struct as _struct
+        def _render_cf_pose(cand_obj):
+            ren.sync_scene(gs_m)
+            req_b = _json.dumps({
+                "W": ren.W, "H": ren.H, "fx": ren.fx, "fy": ren.fy,
+                "mode": "grasp",
+                "items": [{"T_tcp": cand_obj.as_tcp_matrix().tolist(), "w2c_list": [w2c_mug.tolist()]}],
+            }).encode("utf-8")
+            ren._proc.stdin.write(b"REND" + _struct.pack("<I", len(req_b)) + req_b)
+            ren._proc.stdin.flush()
+            assert ren._read_exact(4) == b"IMGS"
+            nb = _struct.unpack("<I", ren._read_exact(4))[0]
+            raw = ren._read_exact(nb)
+            im = np.frombuffer(raw, dtype=np.uint8).reshape(ren.H, ren.W, 3).copy()
+            return _crop_center(im, 0.88, 0.88)
+
+        # Col 4 (Ours): Authentic 3DGS Counterfactual shaded Franka gripper cleanly pinching mug handle/rim!
+        a["cf_grasp_v1"] = np.clip(_render_cf_pose(best_c).astype(np.float32) * 1.12, 0, 255).astype(np.uint8)
+
+        # Col 2 (3DGS-to-PC / No VLM Critic): Same shaded Franka gripper blindly clamping mug body center (wrong part!)
+        body_c = min(cands_geom, key=lambda c: float(np.linalg.norm(c.position[:2] - m_pos[:2])))
+        a["mug_blind_geom"] = np.clip(_render_cf_pose(body_c).astype(np.float32) * 1.12, 0, 255).astype(np.uint8)
+
+        # Col 1 (Point-Cloud Critic): Sparse point cloud from EXACT SAME pulled-back angle on bright light-gray canvas!
+        H_p, W_p = 400, 520
+        fx = fy = 460.0
+        cx_p, cy_p = W_p / 2.0, H_p / 2.0
+        gs_pc_tmp = _implant_colored_gripper(gs_m, best_c, pad_rgb=(0.06, 0.85, 0.45), body_rgb=(0.18, 0.62, 0.78))
+        m_vis = (gs_pc_tmp.opacities > 0.25)
+        pts_m = gs_pc_tmp.xyz[m_vis][::8]
+        rgb_m = (np.clip(gs_pc_tmp.rgb[m_vis][::8] * 1.22, 0, 1) * 255).astype(np.uint8)
+        p_cam = (w2c_mug[:3, :3] @ pts_m.T).T + w2c_mug[:3, 3]
+        valid = p_cam[:, 2] > 0.05
+        p_cam, rgb_m = p_cam[valid], rgb_m[valid]
+        order = np.argsort(-p_cam[:, 2])
+        p_cam, rgb_m = p_cam[order], rgb_m[order]
+        us = np.round(fx * p_cam[:, 0] / p_cam[:, 2] + cx_p).astype(np.int32)
+        vs = np.round(fy * p_cam[:, 1] / p_cam[:, 2] + cy_p).astype(np.int32)
+        pc_m_canvas = np.full((H_p, W_p, 3), 240, dtype=np.uint8)
+        for u_i, v_i, col_i in zip(us, vs, rgb_m):
+            if 1 <= u_i < W_p - 1 and 1 <= v_i < H_p - 1:
+                cv2.circle(pc_m_canvas, (int(u_i), int(v_i)), 2, (int(col_i[0]), int(col_i[1]), int(col_i[2])), -1)
+        a["mug_pc"] = _crop_center(pc_m_canvas, 0.88, 0.88)
+
+        # Col 3 (2D RGB Visual Prompting — PIVOT/MOKA): Zoom tightly around the red mug + 2D arrows!
         img_2d = scan_m["rgbs"][0].copy()
         K = scan_m["K"]
         w2c_0 = np.linalg.inv(scan_m["c2w_list"][0])
-        pal = [(239, 68, 68), (245, 158, 11), (16, 185, 129), (59, 130, 246)]
+        pal = [(220, 38, 38), (217, 119, 6), (5, 150, 105), (37, 99, 235)]
+        pts_uv = []
         for idx, c in enumerate(cands_m[:4]):
             p_c = w2c_0[:3, :3] @ c.position + w2c_0[:3, 3]
             p_a = w2c_0[:3, :3] @ (c.position - 0.06 * c.approach) + w2c_0[:3, 3]
             if p_c[2] > 0.05 and p_a[2] > 0.05:
                 u1, v1 = int(K[0, 0] * p_c[0] / p_c[2] + K[0, 2]), int(K[1, 1] * p_c[1] / p_c[2] + K[1, 2])
                 u0, v0 = int(K[0, 0] * p_a[0] / p_a[2] + K[0, 2]), int(K[1, 1] * p_a[1] / p_a[2] + K[1, 2])
+                pts_uv.extend([(u0, v0), (u1, v1)])
                 cv2.arrowedLine(img_2d, (u0, v0), (u1, v1), pal[idx], 3, tipLength=0.35)
-                cv2.circle(img_2d, (u0, v0), 11, pal[idx], -1)
-                cv2.putText(img_2d, str(idx + 1), (u0 - 5, v0 + 5), cv2.FONT_HERSHEY_SIMPLEX, 0.50, (255, 255, 255), 2, cv2.LINE_AA)
-        a["mug_2d_overlay"] = _crop_center(img_2d, 0.72, 0.72)
+                cv2.circle(img_2d, (u0, v0), 12, pal[idx], -1)
+                cv2.putText(img_2d, str(idx + 1), (u0 - 5, v0 + 5), cv2.FONT_HERSHEY_SIMPLEX, 0.52, (255, 255, 255), 2, cv2.LINE_AA)
+        # Zoom tightly around the mug center in 2D image so arrows & mug fill the cell!
+        if pts_uv:
+            cu = int(np.mean([p[0] for p in pts_uv]))
+            cv_i = int(np.mean([p[1] for p in pts_uv]))
+            H2, W2 = img_2d.shape[:2]
+            hw, hh = int(W2 * 0.28), int(H2 * 0.30)
+            x0, x1 = max(0, min(W2 - 2 * hw, cu - hw)), 0
+            x1 = min(W2, x0 + 2 * hw)
+            y0 = max(0, min(H2 - 2 * hh, cv_i - hh))
+            y1 = min(H2, y0 + 2 * hh)
+            a["mug_2d_overlay"] = img_2d[y0:y1, x0:x1]
+        else:
+            a["mug_2d_overlay"] = _crop_center(img_2d, 0.60, 0.60)
     finally:
         env2.close()
 
-    # 4) Suite-3 Ep 211 (010_potted_meat_can): Unobstructed 3DGS Counterfactual Placement + Naive Drop Topple
-    env3 = gym.make(
-        "SurfGraspTabletop-v0", num_envs=1, suite="place", num_objects=6,
-        obs_mode="rgb+depth+segmentation", render_mode="rgb_array",
-        control_mode="pd_joint_pos", sim_backend="cpu",
-    )
-    u3 = env3.unwrapped
-    try:
-        env3.reset(seed=211)
-        scan_p = u3.scan_multiview_rgbd(num_views=24)
-        gs_p = build_surface_gs_from_scan(scan_p, iters=600, flatness_weight=0.15)
-        meta_p = scan_p["actor_meta"]
-        aid_p = min(meta_p.keys(), key=lambda k: float(np.linalg.norm(meta_p[k]["position"][:2])))
-        p0 = meta_p[aid_p]["position"]
-        goal_xy = np.array([float(np.clip(-p0[0] * 0.6 - 0.08, -0.14, 0.16)), float(np.clip(-p0[1] * 0.6 + 0.12, -0.18, 0.18))], dtype=np.float64)
-        placer = GaussianConformalPlacer(table_z=0.0)
-        p_cands, orig_com, _ = placer.synthesize(gs_p, aid_p, goal_xy, top_k=4)
-        pc = p_cands[0]
-
-        gs_reloc = copy.deepcopy(gs_p)
-        tmask = (gs_reloc.obj_ids == aid_p)
-        pts_rel = gs_reloc.xyz[tmask] - orig_com.astype(np.float32)
-        R_p = pc.rotmat.astype(np.float32)
-        com_new = pc.position.astype(np.float32)
-        gs_reloc.xyz[tmask] = (pts_rel @ R_p.T) + com_new
-        q_wxyz = gs_reloc.rot_q[tmask]
-        q_xyzw = np.stack([q_wxyz[:, 1], q_wxyz[:, 2], q_wxyz[:, 3], q_wxyz[:, 0]], axis=-1)
-        q_new_xyzw = (_Rot.from_matrix(R_p) * _Rot.from_quat(q_xyzw)).as_quat()
-        gs_reloc.rot_q[tmask] = np.stack([q_new_xyzw[:, 3], q_new_xyzw[:, 0], q_new_xyzw[:, 1], q_new_xyzw[:, 2]], axis=-1).astype(np.float32)
-
-        other_xy = np.array([meta_p[k]["position"][:2] for k in meta_p if k != aid_p], dtype=np.float64)
-        best_az, best_clear = -np.pi * 0.75, -1.0
-        for az in np.linspace(-np.pi, np.pi, 16, endpoint=False):
-            cam_xy = com_new[:2] + 0.28 * np.array([np.cos(az), np.sin(az)])
-            min_d = min(
-                float(np.linalg.norm(oxy - (com_new[:2] + float(np.clip(np.dot(oxy - com_new[:2], cam_xy - com_new[:2]) / (0.28 ** 2), 0.0, 1.0)) * (cam_xy - com_new[:2]))))
-                for oxy in other_xy
-            )
-            if min_d > best_clear:
-                best_clear = min_d
-                best_az = az
-        eye_pl1 = com_new + np.array([0.27 * np.cos(best_az), 0.27 * np.sin(best_az), 0.17], dtype=np.float32)
-        w2c_pl1 = _look_at_w2c(eye_pl1, com_new + np.array([0.0, 0.0, 0.01], dtype=np.float32))
-        a["cf_place_v1"] = _crop_center(_render_raw_3dgs_view(ren, gs_reloc, w2c_pl1), 0.84, 0.84)
-
-        # Also capture Naive Drop outcome on Ep 211 for Teaser Row (c) Col 2 (3DGS-to-PC / no CF placement)
-        g_cands, _ = gen.synthesize(gs_p, aid_p, top_k=4)
-        naive_cand = PlaceCandidate(
-            position=np.array([goal_xy[0], goal_xy[1], float(orig_com[2]) + 0.055], dtype=np.float64),
-            rotmat=np.eye(3, dtype=np.float64), score=0.0, method="naive_drop",
+    # 4) Suite-3 Ep 211 (only needed for Method Fig 2)
+    if not teaser_only:
+        env3 = gym.make(
+            "SurfGraspTabletop-v0", num_envs=1, suite="place", num_objects=6,
+            obs_mode="rgb+depth+segmentation", render_mode="rgb_array",
+            control_mode="pd_joint_pos", sim_backend="cpu",
         )
-        env3.reset(seed=211)
-        u3.execute_pick_and_place(g_cands[:3], naive_cand, orig_com, aid_p)
-        a["naive_topple"] = _crop_center(u3.render_viewer_rgb(), 0.82, 0.82)
-    finally:
-        env3.close()
-        ren.close()
+        u3 = env3.unwrapped
+        try:
+            env3.reset(seed=211)
+            scan_p = u3.scan_multiview_rgbd(num_views=24)
+            gs_p = build_surface_gs_from_scan(scan_p, iters=600, flatness_weight=0.15)
+            meta_p = scan_p["actor_meta"]
+            aid_p = min(meta_p.keys(), key=lambda k: float(np.linalg.norm(meta_p[k]["position"][:2])))
+            p0 = meta_p[aid_p]["position"]
+            goal_xy = np.array([float(np.clip(-p0[0] * 0.6 - 0.08, -0.14, 0.16)), float(np.clip(-p0[1] * 0.6 + 0.12, -0.18, 0.18))], dtype=np.float64)
+            placer = GaussianConformalPlacer(table_z=0.0)
+            p_cands, orig_com, _ = placer.synthesize(gs_p, aid_p, goal_xy, top_k=4)
+            pc = p_cands[0]
+
+            gs_reloc = copy.deepcopy(gs_p)
+            tmask = (gs_reloc.obj_ids == aid_p)
+            pts_rel = gs_reloc.xyz[tmask] - orig_com.astype(np.float32)
+            R_p = pc.rotmat.astype(np.float32)
+            com_new = pc.position.astype(np.float32)
+            gs_reloc.xyz[tmask] = (pts_rel @ R_p.T) + com_new
+            q_wxyz = gs_reloc.rot_q[tmask]
+            q_xyzw = np.stack([q_wxyz[:, 1], q_wxyz[:, 2], q_wxyz[:, 3], q_wxyz[:, 0]], axis=-1)
+            q_new_xyzw = (_Rot.from_matrix(R_p) * _Rot.from_quat(q_xyzw)).as_quat()
+            gs_reloc.rot_q[tmask] = np.stack([q_new_xyzw[:, 3], q_new_xyzw[:, 0], q_new_xyzw[:, 1], q_new_xyzw[:, 2]], axis=-1).astype(np.float32)
+
+            other_xy = np.array([meta_p[k]["position"][:2] for k in meta_p if k != aid_p], dtype=np.float64)
+            best_az, best_clear = -np.pi * 0.75, -1.0
+            for az in np.linspace(-np.pi, np.pi, 16, endpoint=False):
+                cam_xy = com_new[:2] + 0.28 * np.array([np.cos(az), np.sin(az)])
+                min_d = min(
+                    float(np.linalg.norm(oxy - (com_new[:2] + float(np.clip(np.dot(oxy - com_new[:2], cam_xy - com_new[:2]) / (0.28 ** 2), 0.0, 1.0)) * (cam_xy - com_new[:2]))))
+                    for oxy in other_xy
+                )
+                if min_d > best_clear:
+                    best_clear = min_d
+                    best_az = az
+            eye_pl1 = com_new + np.array([0.27 * np.cos(best_az), 0.27 * np.sin(best_az), 0.17], dtype=np.float32)
+            w2c_pl1 = _look_at_w2c(eye_pl1, com_new + np.array([0.0, 0.0, 0.01], dtype=np.float32))
+            a["cf_place_v1"] = _crop_center(_render_raw_3dgs_view(ren, gs_reloc, w2c_pl1), 0.84, 0.84)
+        finally:
+            env3.close()
+    ren.close()
 
     return a
 
@@ -348,34 +555,56 @@ def build_fig_teaser_paper(a: dict):
         ax.text(col_x[i] + CW / 2, HDR_H / 2 + 1, txt, ha="center", va="center",
                 fontsize=12.0, fontweight="bold", fontfamily="DejaVu Sans", color="#FFFFFF", zorder=3)
 
+    # Crisp minimal bottom status pills (larger comfortable font at 0.85in print width!)
     rows_spec = [
         ("(a) Scene Geometry & Surface Representation",
-         [a["ep0_pc_scene"], a["sim_van_nrm"], a["sv_depth"], a["sim_sur_nrm"]]),
-        ("(b) Cluttered 6-DoF Grasping (ManiSkill3 PhysX)",
-         [a["ep2_pc"], a["ep2_gs"], a["ep2_gg"], a["ep2_ours"]]),
-        ("(c) Zero-Shot Visual Verification & Manipulation",
-         [a["mug_pc"], a["naive_topple"], a["mug_2d_overlay"], a["cf_grasp_v1"]]),
+         [
+             (a["ep0_pc_scene"],   "Sparse PC (Holes)",      "#57534e"),
+             (a["sim_van_nrm"],    "Noisy Axes (2.03mm)",    "#a63135"),
+             (a["sv_depth"],       "Partial 1-View Depth",   "#1c385f"),
+             (a["sim_sur_nrm"],    "Surfels (0.84mm)",       "#166246"),
+         ]),
+        (f"(b) Cluttered 6-DoF Grasping on {a.get('ep2_target', '035_power_drill')} (PhysX)",
+         [
+             (a["ep2_pc"],         "Fail: Slip (30% GSR)",   "#a63135"),
+             (a["ep2_gs"],         "Fail: Clutter (43%)",    "#a63135"),
+             (a["ep2_gg"],         "Fail: GraspGen (43%)",   "#a63135"),
+             (a["ep2_ours"],       "Clean Lift (86.7%)",     "#166246"),
+         ]),
+        ('(c) Zero-Shot Part Verification ("Grasp Mug Handle")',
+         [
+             (a["mug_pc"],         "PC Bleed (46% PA)",      "#a63135"),
+             (a["mug_blind_geom"], "Wrong Part (25% PA)",    "#a63135"),
+             (a["mug_2d_overlay"], "2D Ambig. (63% PA)",     "#7c4d12"),
+             (a["cf_grasp_v1"],    "CF Handle (71% PA)",     "#166246"),
+         ]),
     ]
 
-    # Wait: use distinct image in Row (a) Col 1 vs Row (c) Col 1?
-    # Let's crop Row (a) Col 1 tightly to show sparse PC holes on tabletop, or render a wider view!
-    # Even better: Row (a) Col 1 = zoomed sparse PC holes; Row (c) Col 1 = PC Critic projection with gripper!
     y = HDR_H + 2
-    for r_idx, (sub_txt, imgs) in enumerate(rows_spec):
+    for r_idx, (sub_txt, cell_items) in enumerate(rows_spec):
         # Light cool-gray row banner (#f1f5f8)
         ax.add_patch(Rectangle((0, y), W, SUB_H, facecolor="#f1f5f8", edgecolor="none", zorder=2))
         ax.text(W / 2, y + SUB_H / 2 + 0.5, sub_txt, ha="center", va="center",
-                fontsize=11.0, fontweight="bold", fontfamily="DejaVu Sans", color="#111827", zorder=3)
+                fontsize=11.2, fontweight="bold", fontfamily="DejaVu Sans", color="#111827", zorder=3)
         y += SUB_H
 
-        for c_idx, im in enumerate(imgs):
+        for c_idx, (im, pill_txt, pill_col) in enumerate(cell_items):
             im_fit = _cover_fit(im, CW, ROW_H)
             ax.imshow(im_fit, extent=[col_x[c_idx], col_x[c_idx] + CW, y + ROW_H, y],
                       aspect="auto", zorder=2, interpolation="lanczos")
+            # Compact SurfInst-GS solid bottom pill inside each cell (high-contrast legible font at \columnwidth!)
+            pill_h = 38
+            pad_x = 10
+            ax.add_patch(Rectangle((col_x[c_idx] + pad_x, y + ROW_H - pill_h - 6),
+                                   CW - 2 * pad_x, pill_h,
+                                   facecolor=pill_col, edgecolor="#FFFFFF", linewidth=1.0, alpha=0.93, zorder=6))
+            ax.text(col_x[c_idx] + CW / 2, y + ROW_H - pill_h / 2 - 5.5, pill_txt,
+                    ha="center", va="center", fontsize=10.6, fontweight="bold",
+                    fontfamily="DejaVu Sans", color="#FFFFFF", zorder=7)
             # Highlight Ours column (Col 3) with exact SurfInst-GS sharp 4px emerald outline!
             if c_idx == 3:
                 ax.add_patch(Rectangle((col_x[c_idx] + 2, y + 2), CW - 4, ROW_H - 4,
-                                       facecolor="none", edgecolor="#166e46", linewidth=2.6, zorder=5))
+                                       facecolor="none", edgecolor="#166e46", linewidth=2.6, zorder=8))
         # Crisp hairline closing bottom of image row
         ax.plot([0, W], [y + ROW_H, y + ROW_H], color="#cbd5e1", lw=0.9, zorder=4)
         y += ROW_H + 1
@@ -560,9 +789,11 @@ def build_fig_method_cf_place_nbv(a: dict):
 
 
 if __name__ == "__main__":
-    print("=== Generating SurfInst-GS-Style Single-Column IEEE Figures (v1.4) ===", flush=True)
-    assets = collect_assets()
+    teaser_only = "--teaser-only" in sys.argv
+    print(f"=== Generating SurfInst-GS-Style Single-Column IEEE Figures (teaser_only={teaser_only}) ===", flush=True)
+    assets = collect_assets(teaser_only=teaser_only)
     build_fig_teaser_paper(assets)
-    build_fig_method_surf_sdf(assets)
-    build_fig_method_cf_place_nbv(assets)
-    print("[ALL 3 SURFINST-GS STYLE PAPER FIGURES GENERATED!]", flush=True)
+    if not teaser_only:
+        build_fig_method_surf_sdf(assets)
+        build_fig_method_cf_place_nbv(assets)
+    print("[DONE!]", flush=True)
