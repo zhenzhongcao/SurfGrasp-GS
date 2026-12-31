@@ -204,7 +204,8 @@
   <div class="topbar-inner">
     <a class="brand" href="#">SurfGrasp-<span>GS</span></a>
     <div class="nav-links">
-      <a href="#videos">Physics Demos</a>
+      <a href="#teaser-videos">4-Way Teaser Videos</a>
+      <a href="#videos">Suite Demos</a>
       <a href="#method">Architecture</a>
       <a href="#counterfactual">3DGS vs PC</a>
       <a href="#realworld">Real GraspNet-1B</a>
@@ -229,7 +230,7 @@
       <a class="btn primary" href="assets/SurfGrasp-GS_Paper.pdf" target="_blank">📄 Paper (IEEE PDF)</a>
       <a class="btn secondary" href="https://github.com/zhenzhongcao/SurfGrasp-GS" target="_blank">💻 GitHub Code</a>
       <a class="btn" href="https://drive.google.com/drive/folders/1avQxgWMTOCKY1cPxXlfRBC8KD-_-3SBF?usp=drive_link" target="_blank">📦 Data &amp; Checkpoints (Drive)</a>
-      <a class="btn" href="#videos">🎬 Physics Videos</a>
+      <a class="btn" href="#teaser-videos">🎬 4-Way Videos</a>
       <a class="btn" href="https://zhenzhongcao.github.io/SurfInst-GS/" target="_blank">🗺️ SurfInst-GS SLAM</a>
     </div>
 
@@ -258,10 +259,59 @@
   </div>
 </header>
 
-<!-- Interactive Video Theater -->
-<section id="videos" class="alt">
+<!-- 4-Paradigm Teaser Comparison Videos -->
+<section id="teaser-videos" class="alt">
   <div class="container-wide">
-    <h2 class="sec-title">Closed-Loop PhysX Comparison Videos</h2>
+    <h2 class="sec-title">4-Paradigm Teaser Comparison Videos (Point-Cloud vs. 3DGS-to-PC vs. Learning/Diff. vs. Ours)</h2>
+    <p class="sec-desc">
+      Live 4-way synchronized videos corresponding directly to all three rows of our Paper Teaser (1280×720 H.264): <strong>360° Scene Representation Orbit</strong>, <strong>Closed-Loop Sim Cluttered Grasping</strong>, and <strong>Real-World Intel RealSense D435 Unseen Clutter (Exact-CAD)</strong>.
+    </p>
+
+    <div class="tabs" id="teaser-video-tabs">
+      <button class="tab-btn active" data-target="tvid-row1">1. 360° Scene Representation Orbit (4-Way)</button>
+      <button class="tab-btn" data-target="tvid-row2">2. Cluttered 6-DoF Grasping PhysX (4-Way)</button>
+      <button class="tab-btn" data-target="tvid-row3">3. Real Intel RealSense test_novel 3D Orbit (4-Way)</button>
+    </div>
+
+    <div id="tvid-row1" class="panel active">
+      <div class="media-card">
+        <video controls autoplay muted loop playsinline preload="metadata">
+          <source src="assets/videos/teaser_row1_rep_orbit.mp4" type="video/mp4" />
+        </video>
+        <div class="media-caption">
+          <strong>Row (a) 360° Orbit Scene Representation Comparison:</strong> Synchronized full-scene orbit contrasting sparse Point-Cloud holes, noisy isotropic Vanilla 3DGS normals (<code>s_min = 2.03 mm</code>), occluded single-view depth, and <strong>Ours (SurfGrasp-GS)</strong> photorealistic RGB + crisp coherent <code>v_min</code> surface normals (<code>0.84 mm</code>).
+        </div>
+      </div>
+    </div>
+
+    <div id="tvid-row2" class="panel">
+      <div class="media-card">
+        <video controls muted loop playsinline preload="metadata">
+          <source src="assets/videos/teaser_row2_sim_grasp_4way.mp4" type="video/mp4" />
+        </video>
+        <div class="media-caption">
+          <strong>Row (b) Cluttered 6-DoF Grasping Live PhysX (<code>035_power_drill</code>):</strong> Simultaneous 4-paradigm rollout on the identical scene — C++ GPD slips, GraspSplats-GPD hits clutter, NVIDIA GraspGen (ICRA'26) misses, while <strong>SurfGrasp-GS (31 ms)</strong> cleanly lifts the drill <strong>+16 cm</strong> (86.7% Clean-SR).
+        </div>
+      </div>
+    </div>
+
+    <div id="tvid-row3" class="panel">
+      <div class="media-card">
+        <video controls muted loop playsinline preload="metadata">
+          <source src="assets/videos/teaser_row3_real_realsense_4way.mp4" type="video/mp4" />
+        </video>
+        <div class="media-caption">
+          <strong>Row (c) Real-World Intel RealSense D435 Unseen Object (GraspNet-1B <code>test_novel</code>, <code>scene_0160</code>):</strong> 3D turntable inspection showing Open3D-PC, GraspSplats-GPD, and NVIDIA GraspGen colliding on exact 3D CAD meshes (red dashed), while <strong>SurfGrasp-GS (26.8 ms)</strong> achieves collision-free force-closure (<strong>#1 Novel: 42.9% Clean-FC</strong>).
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Interactive Video Theater -->
+<section id="videos">
+  <div class="container-wide">
+    <h2 class="sec-title">Closed-Loop PhysX Suite Demonstrations</h2>
     <p class="sec-desc">
       Switch between all four closed-loop Franka Panda physics suites in ManiSkill3 (1280×720 H.264), including side-by-side comparisons against <strong>GraspSplats-GPD (CoRL'24)</strong>, <strong>NVIDIA GraspGen (ICRA'26)</strong>, <strong>Naive Drop</strong>, and <strong>2-View Stereo Occlusion</strong>.
     </p>
@@ -320,7 +370,7 @@
 </section>
 
 <!-- System Architecture & Core Innovations -->
-<section id="method">
+<section id="method" class="alt">
   <div class="container">
     <h2 class="sec-title">Unified Gaussian-Native Manipulation Architecture</h2>
     <p class="sec-desc">
@@ -361,7 +411,7 @@
 </section>
 
 <!-- 3DGS vs PointCloud Counterfactual Showcase -->
-<section id="counterfactual" class="alt">
+<section id="counterfactual">
   <div class="container">
     <h2 class="sec-title">Qualitative Gallery: 3DGS Counterfactual, 3-Way Clutter &amp; Active NBV</h2>
     <p class="sec-desc">
@@ -397,7 +447,7 @@
 </section>
 
 <!-- Real-World GraspNet-1Billion -->
-<section id="realworld">
+<section id="realworld" class="alt">
   <div class="container">
     <h2 class="sec-title">Real-World Exact-CAD Validation on GraspNet-1Billion (Intel RealSense D435)</h2>
     <p class="sec-desc">
@@ -413,7 +463,7 @@
 </section>
 
 <!-- Interactive Quantitative Benchmarks -->
-<section id="benchmarks" class="alt">
+<section id="benchmarks">
   <div class="container">
     <h2 class="sec-title">Quantitative Benchmark Explorer (1,088 Evaluations)</h2>
     <p class="sec-desc">
@@ -517,7 +567,7 @@
 </section>
 
 <!-- Citation -->
-<section id="citation">
+<section id="citation" class="alt">
   <div class="container-narrow">
     <h2 class="sec-title">BibTeX Citation</h2>
     <p class="sec-desc">If you find SurfGrasp-GS useful for your research on 3DGS robotic manipulation, please cite:</p>
@@ -565,6 +615,7 @@
       });
     });
   }
+  wireTabs('teaser-video-tabs');
   wireTabs('video-tabs');
   wireTabs('bench-tabs');
 
